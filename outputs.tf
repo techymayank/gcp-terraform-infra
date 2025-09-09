@@ -1,0 +1,65 @@
+
+# GKE Outputs
+output "gke_cluster_name" {
+  description = "GKE cluster name"
+  value       = module.gke.gke_cluster_name
+}
+
+output "gke_cluster_endpoint" {
+  description = "GKE Cluster Endpoint"
+  value       = module.gke.gke_cluster_endpoint
+}
+
+# CloudSQL Outputs
+output "sql_instance_public_ip" {
+  description = "The public IP address of the Cloud SQL instance"
+  value       = module.cloudsql.sql_instance_public_ip
+}
+
+output "sql_instance_private_ip" {
+  description = "The private IP address of the Cloud SQL instance"
+  value       = module.cloudsql.sql_instance_private_ip
+}
+
+output "sql_instance_connection_name" {
+  description = "The connection name of the Cloud SQL instance for Cloud SQL Proxy"
+  value       = module.cloudsql.sql_instance_connection_name
+}
+
+# Redis Outputs
+output "redis_instance_ip" {
+  description = "The private IP address of the Redis instance"
+  value       = module.redis.redis_host
+}
+
+output "redis_instance_port" {
+  description = "The port of the Redis instance"
+  value       = module.redis.redis_port
+}
+
+# Pub/Sub Outputs
+output "pubsub_topic_names" {
+  description = "Names of the Pub/Sub topics"
+  value       = module.pubsub.pubsub_summary.topics
+}
+
+# Global outputs
+output "region" {
+  description = "The region of the cluster"
+  value       = var.gcp_region
+}
+
+output "project_id" {
+  description = "The project ID of the cluster"
+  value       = var.gcp_project
+}
+
+output "environment" {
+  description = "The environment of the cluster"
+  value       = var.environment
+}
+
+output "project_name" {
+  description = "The project name of the cluster"
+  value       = var.project_name
+}

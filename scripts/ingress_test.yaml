@@ -1,0 +1,63 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: ingress-a
+  namespace: namespace-a
+  annotations:
+    external-dns.alpha.kubernetes.io/hostname: app-a.ruh.ai
+spec:
+  ingressClassName: nginx
+  rules:
+  - host: app-a.ruh.ai
+    http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: hello-app-a
+            port:
+              number: 8080
+
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: ingress-b
+  namespace: namespace-b
+  annotations:
+    external-dns.alpha.kubernetes.io/hostname: app-b.ruh.ai
+spec:
+  ingressClassName: nginx
+  rules:
+  - host: app-b.ruh.ai
+    http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: hello-app-b
+            port:
+              number: 8080
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: signoz-ingress
+  namespace: signoz-prod
+  annotations:
+    external-dns.alpha.kubernetes.io/hostname: test-sig.ruh.ai
+spec:
+  ingressClassName: nginx
+  rules:
+  - host: test-sig.ruh.ai
+    http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: signoz-prod
+            port:
+              number: 8080

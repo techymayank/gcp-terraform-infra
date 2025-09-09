@@ -1,0 +1,33 @@
+clickhouse:
+  installCustomStorageClass: true
+  persistence:
+    enabled: true
+global:
+  cloud: gcp
+  clusterName: $CLUSTER_NAME
+otelCollectorEndpoint: ${SIGNOZ_RELEASE_NAME}-otel-collector.${SIGNOZ_NAMESPACE}.svc.cluster.local:4317
+otelInsecure: true
+presets:
+  clusterMetrics:
+    enabled: true
+  hostMetrics:
+    enabled: true
+    collectionInterval: 30s
+  k8sEvents:
+    enabled: true
+  kubeletMetrics:
+    enabled: true
+    insecureSkipVerify: false
+  kubernetesAttributes:
+    enabled: true
+  loggingExporter:
+    enabled: false
+  metrics:
+    k8s.pod.cpu_limit_utilization:
+      enabled: true
+    k8s.pod.memory_limit_utilization:
+      enabled: true
+    k8s.pod.status_reason:
+      enabled: true
+  otlpExporter:
+    enabled: true
