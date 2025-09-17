@@ -43,6 +43,8 @@ ONLY="${ONLY:-all}"
 ESO_NAMESPACE="external-secrets-operator-$ENV"
 KAFKA_NAMESPACE="kafka-$ENV"
 SIGNOZ_NAMESPACE="signoz-$ENV"
+INGRESS_NAMESPACE="ingress-nginx-$ENV"
+RELOADER_NAMESPACE="reloader-$ENV"
 
 echo "[INFO] Bootstrapping [$ENV] environment on cluster [$CLUSTER_NAME]..."
 echo "[INFO] Project: $PROJECT_ID | Region: $CLUSTER_REGION | Only: $ONLY"
@@ -147,7 +149,7 @@ bootstrap_eso() {
   envsubst < scripts/eso-clustersecretstore.yaml | kubectl apply -f -
 
   helm upgrade --install reloader stakater/reloader \
-    --namespace reloader \
+    --namespace "$RELOADER_NAMESPACE" \
     --create-namespace
 
   echo "✅ ESO setup complete."
@@ -172,6 +174,40 @@ bootstrap_kafka() {
 # --------------------------------------------------
 # Function: Metrics Server
 # --------------------------------------------------
+
+# --------------------------------------------------
+# Function: NGINX Ingress Controller
+# --------------------------------------------------
+bootstrap_ingress_nginx() {
+  echo "[INFO] Setting up NGINX Ingress Controller..."
+
+  # Add and update Helm repo for ingress-nginx
+  helm repo add ingress-nginx https://kubernetes.github.io/ingress-nginx || true
+  helm repo update
+
+  # Create namespace if it doesn't exist
+  if ! kubectl get namespace "$INGRESS_NAMESPACE" >/dev/null 2>&1; then
+    kubectl create namespace "$INGRESS_NAMESPACE"
+  else
+    echo "ℹ️  Namespace $INGRESS_NAMESPACE already exists, skipping creation."
+  fi
+
+  # Install or upgrade ingress-nginx via Helm
+  if helm status ingress-nginx -n "$INGRESS_NAMESPACE" >/dev/null 2>&1; then
+    echo "ℹ️  Helm release ingress-nginx already exists in $INGRESS_NAMESPACE, upgrading..."
+    helm upgrade ingress-nginx ingress-nginx/ingress-nginx \
+      --namespace "$INGRESS_NAMESPACE" \
+      --set controller.service.type=LoadBalancer
+  else
+    echo "ℹ️  Installing Helm release ingress-nginx in $INGRESS_NAMESPACE..."
+    helm install ingress-nginx ingress-nginx/ingress-nginx \
+      --namespace "$INGRESS_NAMESPACE" \
+      --set controller.service.type=LoadBalancer
+  fi
+
+  echo "✅ NGINX Ingress Controller setup complete."
+  echo "--------------------------------------------------"
+}
 
 # --------------------------------------------------
 # Function: SigNoz
@@ -208,10 +244,12 @@ case "$ONLY" in
     bootstrap_eso
     bootstrap_kafka
     bootstrap_signoz
+    bootstrap_ingress_nginx
     ;;
   eso) bootstrap_eso ;;
   kafka) bootstrap_kafka ;;
   signoz) bootstrap_signoz ;;
+  ingress) bootstrap_ingress_nginx ;;
   *)
     echo "❌ Unknown component: $ONLY"
     exit 1
