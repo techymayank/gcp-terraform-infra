@@ -1,0 +1,7 @@
+clickhouse:
+  installCustomStorageClass: true
+  persistence:
+    enabled: true
+global:
+  cloud: gcp
+  clusterName: $CLUSTER_NAME
