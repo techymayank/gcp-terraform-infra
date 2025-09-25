@@ -1,2 +1,6 @@
 # Ignore the tmp directory used for local workflow for development/testing
 tmp/
+logs/
+deployments/
+.terraform*
+tfplan

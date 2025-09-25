@@ -97,31 +97,21 @@ clone_repository() {
 detect_workflow_type() {
     local workflow_file="$1"
     
-    print_info "Detecting workflow type for file: $workflow_file" >&2
-    
-    # Debug: Check if file exists and show its content
+    # Check if file exists
     if [ ! -f "$workflow_file" ]; then
-        print_error "Workflow file does not exist: $workflow_file" >&2
         echo "unknown"
         return
     fi
     
     # Check for CloudRun deployment - look for cloudrun: true OR reusable-deploy-cloudrun workflow
-    # Using multiple patterns to catch different formats
     if grep -q "cloudrun:.*true" "$workflow_file" 2>/dev/null || \
        grep -q "cloudrun: true" "$workflow_file" 2>/dev/null || \
        grep -q "reusable-deploy-cloudrun" "$workflow_file" 2>/dev/null; then
-        print_info "Detected CloudRun deployment" >&2
         echo "cloudrun"
     # Check for GKE deployment
     elif grep -q "reusable-deploy-gke" "$workflow_file" 2>/dev/null; then
-        print_info "Detected GKE deployment" >&2
         echo "gke"
     else
-        print_warning "Could not determine workflow type" >&2
-        # Debug: Show what we're looking for
-        print_info "Checking for patterns in file:" >&2
-        grep -E "(cloudrun|reusable-deploy)" "$workflow_file" | head -5 >&2 || true
         echo "unknown"
     fi
 }
@@ -190,113 +180,7 @@ save_vars_to_local_files() {
     print_info "Variables extracted for $repo_name (not saved locally)"
 }
 
-# Function to create feature branch and commit changes
-create_feature_branch_and_commit() {
-    local repo_name="$1"
-    local workflow_type="$2"
-    
-    print_info "Creating feature branch for workflow updates" >&2
-    
-    # Check if there are any changes to commit
-    if ! git diff --quiet HEAD -- .github/workflows/; then
-        # Create feature branch with timestamp to avoid conflicts
-        local branch_name="feature/update-workflow-tags-and-vars-$(date +%Y%m%d-%H%M%S)"
-        
-        # Check if branch exists and delete it
-        if git show-ref --verify --quiet refs/heads/"$branch_name"; then
-            print_info "Branch $branch_name already exists, deleting it" >&2
-            git branch -D "$branch_name" >&2
-        fi
-        
-        git checkout -b "$branch_name" >&2
-        
-        # Stage only workflow files (not temp files)
-        git add .github/workflows/ >&2
-        
-        # Commit changes
-        local commit_message="Update workflow tags to v1.2.0 and extract $workflow_type variables
-
-- Updated workflow tags to @workflow/v1.2.0 (from v1.0.0 or v1.1.0)
-- Extracted $workflow_type deployment variables
-- Automated by workflow analysis script"
-        
-        if git commit -m "$commit_message" >&2; then
-            print_success "Created feature branch: $branch_name" >&2
-            echo "$branch_name"
-            return 0
-        else
-            print_warning "No changes to commit" >&2
-            return 1
-        fi
-    else
-        print_warning "No changes detected in workflow files - tags already updated" >&2
-        return 1
-    fi
-}
-
-# Function to push branch and create PR
-push_and_create_pr() {
-    local repo_owner="$1"
-    local repo_name="$2"
-    local branch_name="$3"
-    local workflow_type="$4"
-    
-    print_info "Pushing feature branch and creating pull request"
-    
-    # Push the branch
-    git push -u origin "$branch_name"
-    
-    # Create PR using GitHub CLI
-    local pr_title="Update workflow tags to v1.2.0 and extract $workflow_type variables"
-    local pr_body="## Changes Made
-
-- ✅ Updated workflow tags from \`@workflow/v1.1.0\` to \`@workflow/v1.2.0\`
-- ✅ Extracted $workflow_type deployment variables for environment setup
-- ✅ Automated changes via workflow analysis script
-
-## Variables Extracted
-$(if [ "$workflow_type" = "gke" ]; then
-    echo "- CHART_OCI_PATH
-- CHART_VERSION
-- GCP_ARTIFACT_REGISTRY_HOST
-- GCP_REPOSITORY
-- NAMESPACE
-- SLACK_CHANNEL
-- VALUES_FILE"
-else
-    echo "- GCP_ARTIFACT_REGISTRY_HOST
-- GCP_REPOSITORY
-- SLACK_CHANNEL
-- deploy_name
-- region
-- port
-- memory
-- cpu
-- min_instances
-- slack_channel"
-fi)
-
-## Next Steps
-After merging this PR, the GitHub environment variables and secrets will be automatically configured."
-    
-    gh pr create --title "$pr_title" --body "$pr_body" --base main --head "$branch_name"
-    
-    print_success "Pull request created successfully"
-    
-    # Ask user if they want to auto-merge
-    echo -n "Do you want to auto-merge this PR? (y/n): "
-    read auto_merge
-    
-    if [ "$auto_merge" = "y" ] || [ "$auto_merge" = "Y" ]; then
-        print_info "Auto-merging pull request..."
-        gh pr merge --merge --delete-branch
-        print_success "Pull request merged and branch deleted"
-        return 0
-    else
-        print_info "Pull request created. Please review and merge manually."
-        return 1
-    fi
-}
+# Note: PR creation and branch management is now handled in process_branch_workflow
 
 # Function to update workflow tags to v1.2.0
 update_workflow_tags() {
@@ -421,7 +305,7 @@ add_deployment_specific_secrets() {
     local repo_name="$2"
     local deployment_type="$3"
     
-    print_info "Adding deployment-specific secrets for $deployment_type deployment"
+    print_info "Adding environment secrets for $deployment_type deployment"
     
     if [ "$deployment_type" = "gke" ]; then
         # For GKE: Add ALL secrets from environment files
@@ -464,6 +348,8 @@ add_deployment_specific_secrets() {
     fi
 }
 
+# Note: Branch-specific workflow processing is now integrated into process_workflows function
+
 # Function to process workflow files
 process_workflows() {
     local clone_dir="$1"
@@ -476,89 +362,100 @@ process_workflows() {
     # Change to the cloned repository directory
     cd "$abs_clone_dir"
     
-    # Try to checkout dev branch first, then main
-    local current_branch=""
+    # First, check if dev branch exists and has valid workflow
     if git show-ref --verify --quiet refs/remotes/origin/dev; then
-        print_info "Checking out dev branch"
-        git checkout dev
-        current_branch="dev"
-    elif git show-ref --verify --quiet refs/remotes/origin/main; then
-        print_info "Checking out main branch"
-        git checkout main
-        current_branch="main"
+        print_info "Checking dev branch for workflows"
+        git checkout dev 2>/dev/null
+        
+        # Check if workflow directory exists
+        local workflows_dir=".github/workflows"
+        if [ ! -d "$workflows_dir" ]; then
+            print_warning "No .github/workflows directory found on dev branch"
+            cd - > /dev/null
+            return 1
+        fi
+        
+        # Look for main.yaml or main.yml
+        local main_workflow=""
+        if [ -f "$workflows_dir/main.yaml" ]; then
+            main_workflow="$workflows_dir/main.yaml"
+        elif [ -f "$workflows_dir/main.yml" ]; then
+            main_workflow="$workflows_dir/main.yml"
+        fi
+        
+        if [ -z "$main_workflow" ]; then
+            print_warning "No main.yaml or main.yml found on dev branch"
+            cd - > /dev/null
+            return 1
+        fi
+        
+        print_info "Found workflow: $(basename "$main_workflow") on dev branch"
+        
+        # Detect workflow type
+        local workflow_type=$(detect_workflow_type "$main_workflow")
+        print_info "Detected workflow type: $workflow_type"
+        
+        if [ "$workflow_type" = "unknown" ]; then
+            print_warning "Unknown workflow type on dev branch"
+            cd - > /dev/null
+            return 1
+        fi
+        
+        # Store workflow info for environment setup
+        DETECTED_WORKFLOW_TYPE="$workflow_type"
+        
+        # Extract variables for environment setup
+        if [ "$workflow_type" = "cloudrun" ]; then
+            EXTRACTED_VARS_FILE=$(extract_cloudrun_vars "$main_workflow")
+        elif [ "$workflow_type" = "gke" ]; then
+            EXTRACTED_VARS_FILE=$(extract_gke_vars "$main_workflow")
+        fi
+        
+        # Store whether tags need updating for later PR creation
+        DEV_TAGS_UPDATED=false
+        if update_workflow_tags "$main_workflow"; then
+            DEV_TAGS_UPDATED=true
+            print_info "Dev workflow tags updated - will create PR after environment setup"
+        else
+            print_info "Workflow tags already up to date on dev branch"
+        fi
+        
+        # Now check if main branch exists and has workflow
+        if git show-ref --verify --quiet refs/remotes/origin/main; then
+            print_info "Checking main branch for workflows"
+            git checkout main 2>/dev/null
+            
+            # Check if main has workflow
+            if [ -f "$workflows_dir/main.yaml" ] || [ -f "$workflows_dir/main.yml" ]; then
+                local main_workflow_file=""
+                [ -f "$workflows_dir/main.yaml" ] && main_workflow_file="$workflows_dir/main.yaml"
+                [ -f "$workflows_dir/main.yml" ] && main_workflow_file="$workflows_dir/main.yml"
+                
+                # Store whether main tags need updating for later PR creation
+                MAIN_TAGS_UPDATED=false
+                if update_workflow_tags "$main_workflow_file"; then
+                    MAIN_TAGS_UPDATED=true
+                    print_info "Main workflow tags updated - will create PR after environment setup"
+                else
+                    print_info "Workflow tags already up to date on main branch"
+                fi
+            else
+                print_info "Main branch doesn't have a workflow file"
+            fi
+        else
+            print_info "No main branch found"
+        fi
+        
+        print_success "Dev branch processed successfully"
     else
-        print_info "Using default branch"
-        current_branch=$(git branch --show-current)
-    fi
-    
-    print_info "Working on branch: $current_branch"
-    
-    # Use relative path since we're already in the repo directory
-    local workflows_dir=".github/workflows"
-    
-    if [ ! -d "$workflows_dir" ]; then
-        print_error "No .github/workflows directory found in the repository"
-        print_info "This repository doesn't contain GitHub Actions workflows"
-        print_info "Please ensure the repository has workflow files in .github/workflows/ directory"
-        print_info "Exiting script - nothing to process"
-        cd - > /dev/null
-        exit 1
-    fi
-    
-    print_info "Processing workflow files in: $abs_clone_dir/$workflows_dir"
-    
-    # Look specifically for main.yaml or main.yml only
-    local main_workflow=""
-    if [ -f "$workflows_dir/main.yaml" ]; then
-        main_workflow="$workflows_dir/main.yaml"
-    elif [ -f "$workflows_dir/main.yml" ]; then
-        main_workflow="$workflows_dir/main.yml"
-    fi
-    
-    if [ -z "$main_workflow" ]; then
-        print_warning "No main.yaml or main.yml found in .github/workflows directory"
-        print_info "Skipping repository - only main workflow files are processed"
+        print_warning "No dev branch found - skipping repository"
         cd - > /dev/null
         return 1
-    fi
-    
-    print_info "Processing workflow: $(basename "$main_workflow")"
-    
-    # Detect workflow type
-    local workflow_type=$(detect_workflow_type "$main_workflow")
-    print_info "Detected workflow type: $workflow_type"
-    
-    if [ "$workflow_type" = "unknown" ]; then
-        print_warning "Unknown workflow type for: $(basename "$main_workflow")"
-        print_info "Skipping repository - workflow type not recognized"
-        cd - > /dev/null
-        return 1
-    fi
-    
-    # Update workflow tags and track if changes were made
-    WORKFLOW_TAGS_UPDATED=false
-    if update_workflow_tags "$main_workflow"; then
-        WORKFLOW_TAGS_UPDATED=true
-    fi
-    
-    # Extract variables based on workflow type
-    if [ "$workflow_type" = "cloudrun" ]; then
-        local vars_file=$(extract_cloudrun_vars "$main_workflow")
-        
-        # Store for later GitHub environment setup
-        EXTRACTED_VARS_FILE="$vars_file"
-        DETECTED_WORKFLOW_TYPE="$workflow_type"
-        
-    elif [ "$workflow_type" = "gke" ]; then
-        local vars_file=$(extract_gke_vars "$main_workflow")
-        
-        # Store for later GitHub environment setup
-        EXTRACTED_VARS_FILE="$vars_file"
-        DETECTED_WORKFLOW_TYPE="$workflow_type"
     fi
     
     # Return to original directory
     cd - > /dev/null
+    return 0
 }
 
 # Function to setup environment secrets and variables
@@ -824,78 +721,123 @@ process_single_repository() {
         
         print_success "GitHub environments are now ready with all variables and secrets!"
         
-        # STEP 3: Only create PR if workflow tags were actually updated
-        if [ "$WORKFLOW_TAGS_UPDATED" = "true" ]; then
-            print_info "Step 3: Creating feature branch and PR with workflow updates"
+        # STEP 3: Now create PRs after environment setup is complete
+        print_info "Step 3: Creating PRs after environment setup (pipeline-safe)"
+        
+        # Change to cloned repo directory for PR creation
+        cd "$clone_dir"
+        
+        # Create PR for dev branch if tags were updated
+        if [ "$DEV_TAGS_UPDATED" = "true" ]; then
+            print_info "Creating PR for dev branch workflow updates"
+            git checkout dev 2>/dev/null
             
-            # Change to cloned repo directory
-            cd "$clone_dir"
+            # Create feature branch for dev
+            local dev_branch_name="feature/update-workflow-tags-dev-$(date +%Y%m%d-%H%M%S)"
+            print_info "Creating feature branch: $dev_branch_name from dev"
+            git checkout -b "$dev_branch_name" 2>/dev/null
             
-            # Create feature branch and commit changes
-            if branch_name=$(create_feature_branch_and_commit "$repo_name" "$DETECTED_WORKFLOW_TYPE"); then
-            # Push branch and create PR
-            print_info "Creating pull request (environments are ready, safe to merge)"
-            git push -u origin "$branch_name"
+            # Stage and commit changes
+            git add .github/workflows/
+            local dev_commit_message="Update workflow tags to v1.2.0 on dev branch
+
+- Updated workflow tags to @workflow/v1.2.0 (from v1.0.0 or v1.1.0)
+- GitHub environments are configured with all secrets and variables
+- Pipeline is ready to work after merge"
             
-            # Create PR using GitHub CLI
-            local pr_title="Update workflow tags to v1.2.0 and extract $DETECTED_WORKFLOW_TYPE variables"
-            local pr_body="## Changes Made
+            if git commit -m "$dev_commit_message" 2>/dev/null; then
+                print_success "Committed changes on branch: $dev_branch_name"
+                
+                # Push the branch
+                git push -u origin "$dev_branch_name" 2>/dev/null
+                
+                # Create PR
+                local dev_pr_title="Update workflow tags to v1.2.0 on dev branch"
+                local dev_pr_body="## Changes Made
 
 - ✅ Updated workflow tags to \`@workflow/v1.2.0\` (from v1.0.0 or v1.1.0)
+- ✅ Target branch: \`dev\`
 - ✅ GitHub environment variables and secrets are already configured
 - ✅ Pipeline will work correctly after merge
 
-## Variables Configured
-$(if [ "$DETECTED_WORKFLOW_TYPE" = "gke" ]; then
-    echo "- CHART_OCI_PATH
-- CHART_VERSION
-- GCP_ARTIFACT_REGISTRY_HOST
-- GCP_REPOSITORY
-- NAMESPACE
-- SLACK_CHANNEL
-- VALUES_FILE"
-else
-    echo "- GCP_ARTIFACT_REGISTRY_HOST
-- GCP_REPOSITORY
-- SLACK_CHANNEL
-- DEPLOY_NAME
-- REGION
-- PORT
-- MEMORY
-- CPU
-- MIN_INSTANCES"
-fi)
+## Workflow Type
+- Type: $DETECTED_WORKFLOW_TYPE
 
-## ✅ Ready to Merge
-All environment variables and secrets have been configured. The pipeline will work correctly after merging this PR."
-            
-            if gh pr create --title "$pr_title" --body "$pr_body" --base main --head "$branch_name"; then
-                print_success "Pull request created successfully"
-                print_info "GitHub environments are configured - pipeline will work after merge!"
+## ✅ Safe to Merge
+All environment variables and secrets have been configured before creating this PR."
                 
-                # Auto-merge PR since environments are already configured
-                print_info "Auto-merging pull request (environments are ready)..."
-                if gh pr merge --merge --delete-branch; then
-                    print_success "Pull request merged successfully!"
-                    print_success "All changes are now live and pipeline-ready!"
+                if gh pr create --title "$dev_pr_title" --body "$dev_pr_body" --base "dev" --head "$dev_branch_name" 2>/dev/null; then
+                    print_success "Pull request created for dev branch"
+                    
+                    # Auto-merge the PR
+                    print_info "Auto-merging pull request to dev..."
+                    if gh pr merge --merge --delete-branch 2>/dev/null; then
+                        print_success "Pull request merged to dev successfully!"
+                    else
+                        print_warning "Failed to auto-merge PR to dev. Please merge manually."
+                    fi
                 else
-                    print_warning "Failed to auto-merge PR. Please merge manually."
-                    print_info "PR is ready to merge - environments are configured."
+                    print_warning "Failed to create PR for dev branch"
                 fi
-            else
-                print_warning "Failed to create PR - it may already exist or there are no changes"
             fi
-            else
-                print_info "No changes to commit - skipping PR creation"
-                print_success "GitHub environments are configured!"
+        fi
+        
+        # Create PR for main branch if tags were updated
+        if [ "$MAIN_TAGS_UPDATED" = "true" ]; then
+            print_info "Creating PR for main branch workflow updates"
+            git checkout main 2>/dev/null
+            
+            # Create feature branch for main
+            local main_branch_name="feature/update-workflow-tags-main-$(date +%Y%m%d-%H%M%S)"
+            print_info "Creating feature branch: $main_branch_name from main"
+            git checkout -b "$main_branch_name" 2>/dev/null
+            
+            # Stage and commit changes
+            git add .github/workflows/
+            local main_commit_message="Update workflow tags to v1.2.0 on main branch
+
+- Updated workflow tags to @workflow/v1.2.0 (from v1.0.0 or v1.1.0)
+- GitHub environments are configured with all secrets and variables
+- Pipeline is ready to work after merge"
+            
+            if git commit -m "$main_commit_message" 2>/dev/null; then
+                print_success "Committed changes on main branch: $main_branch_name"
+                
+                # Push the branch
+                git push -u origin "$main_branch_name" 2>/dev/null
+                
+                # Create PR for main
+                local main_pr_title="Update workflow tags to v1.2.0 on main branch"
+                local main_pr_body="## Changes Made
+
+- ✅ Updated workflow tags to \`@workflow/v1.2.0\` (from v1.0.0 or v1.1.0)
+- ✅ Target branch: \`main\`
+- ✅ GitHub environment variables and secrets are already configured
+- ✅ Pipeline will work correctly after merge
+
+## ✅ Safe to Merge
+All environment variables and secrets have been configured before creating this PR."
+                
+                if gh pr create --title "$main_pr_title" --body "$main_pr_body" --base "main" --head "$main_branch_name" 2>/dev/null; then
+                    print_success "Pull request created for main branch"
+                    
+                    # Auto-merge the PR
+                    print_info "Auto-merging pull request to main..."
+                    if gh pr merge --merge --delete-branch 2>/dev/null; then
+                        print_success "Pull request merged to main successfully!"
+                    else
+                        print_warning "Failed to auto-merge PR to main. Please merge manually."
+                    fi
+                else
+                    print_warning "Failed to create PR for main branch"
+                fi
             fi
-        else
-            print_info "Workflow already at version v1.2.0 - skipping PR creation"
-            print_success "GitHub environments are configured with all variables and secrets!"
         fi
         
         # Return to original directory
         cd "$ORIGINAL_DIR"
+        
+        print_success "All workflow updates and environment configuration completed!"
         
         # Clean up temp files
         rm -f "$EXTRACTED_VARS_FILE"
@@ -918,7 +860,8 @@ All environment variables and secrets have been configured. The pipeline will wo
     # Reset global variables for next repository
     unset DETECTED_WORKFLOW_TYPE
     unset EXTRACTED_VARS_FILE
-    unset WORKFLOW_TAGS_UPDATED
+    unset DEV_TAGS_UPDATED
+    unset MAIN_TAGS_UPDATED
     
     return 0
 }

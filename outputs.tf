@@ -63,3 +63,12 @@ output "project_name" {
   description = "The project name of the cluster"
   value       = var.project_name
 }
+# output "cloudsql_private_ip" {
+#   description = "The private IP address of the Cloud SQL instance"
+#   value       = module.cloudsql.sql_instance_private_ip
+# }
+
+# output "redis_private_ip" {
+#   description = "The private IP address of the Redis instance"
+#   value       = module.redis.redis_instance_private_ip
+# }

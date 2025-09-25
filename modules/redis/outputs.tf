@@ -65,3 +65,8 @@ output "debug_redis_info" {
     }
   }
 }
+
+# output "redis_instance_private_ip" {
+#   description = "The private IP address of the Redis instance"
+#   value       = google_redis_instance.redis_instance.private_ip
+# }
