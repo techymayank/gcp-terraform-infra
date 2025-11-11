@@ -71,5 +71,4 @@ source_terraform_env
 run_bootstrap
 
 # Deploy all microservices
-run_microservice_deploy
-
+# run_microservice_deploy

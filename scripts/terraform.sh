@@ -109,3 +109,20 @@ echo "PROJECT_ID=\"$PROJECT_ID\"" > ./logs/terraform.env
 echo "REGION=\"$REGION\"" >> ./logs/terraform.env
 echo "CLUSTER_NAME=\"$CLUSTER_NAME\"" >> ./logs/terraform.env
 echo "ENV=\"$ENV\"" >> ./logs/terraform.env
+
+# Extract and export CloudSQL and Redis private IPs if available
+if terraform -chdir="$TF_DIR" output -json | jq -e '.output "sql_instance_private_ip" {
+' > /dev/null; then
+  CLOUDSQL_PRIVATE_IP=$(terraform -chdir="$TF_DIR" output -raw output "sql_instance_private_ip" {
+)
+  echo "CLOUDSQL_PRIVATE_IP=\"$CLOUDSQL_PRIVATE_IP\"" >> ./logs/terraform.env
+else
+  echo "[WARNING] CloudSQL private IP output not found."
+fi
+
+if terraform -chdir="$TF_DIR" output -json | jq -e '.redis_instance_ip' > /dev/null; then
+  REDIS_PRIVATE_IP=$(terraform -chdir="$TF_DIR" output -raw redis_instance_ip)
+  echo "REDIS_PRIVATE_IP=\"$REDIS_PRIVATE_IP\"" >> ./logs/terraform.env
+else
+  echo "[WARNING] Redis private IP output not found."
+fi
