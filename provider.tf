@@ -39,8 +39,8 @@ terraform {
   # Option A: General backend (separate buckets per environment)
   # ----------------------------
   backend "gcs" {
-    bucket = "ruh-ai-terraform-backend" # bucket dedicated for dev
-    prefix = "gke-vpc"
+    # bucket = "ruh-ai-terraform-qa-backend" # bucket dedicated
+    # prefix = "gke-vpc"
   }
   #
   # State file path:

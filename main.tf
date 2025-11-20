@@ -36,6 +36,7 @@ module "gke" {
   name             = local.name
   vpc_network_name = module.vpc.vpc_network_name
   gke_subnet_name  = module.vpc.gke_subnet_name
+  common_tags      = local.common_tags
 
   # Cluster configuration
   # cluster_kubernetes_version = var.cluster_kubernetes_version
@@ -90,6 +91,22 @@ module "gke" {
   livekit_max_unavailable   = var.livekit_max_unavailable
 
   depends_on = [module.vpc]
+  # embedding nodepool configuration
+  embedding_initial_node_count = var.embedding_initial_node_count
+  embedding_min_node_count     = var.embedding_min_node_count
+  embedding_max_node_count     = var.embedding_max_node_count
+  embedding_preemptible_nodes  = var.embedding_preemptible_nodes
+  embedding_machine_type       = var.embedding_machine_type
+  embedding_node_disk_size_gb  = var.embedding_node_disk_size_gb
+  embedding_node_disk_type     = var.embedding_node_disk_type
+  embedding_node_labels        = var.embedding_node_labels
+  embedding_node_tags          = var.embedding_node_tags
+
+  # embedding node management
+  embedding_node_auto_upgrade = var.embedding_node_auto_upgrade
+  embedding_node_auto_repair  = var.embedding_node_auto_repair
+  embedding_max_surge         = var.embedding_max_surge
+  embedding_max_unavailable   = var.embedding_max_unavailable
 }
 
 # CloudSQL Module
@@ -142,10 +159,12 @@ module "cloudsql" {
   sql_deletion_protection = var.sql_deletion_protection
 
   # Labels
-  sql_labels = {
-    environment = var.environment
-    managed_by  = "terraform"
-  }
+  sql_labels = merge(
+    local.common_tags,
+    {
+      managed_by = "terraform"
+    }
+  )
 
   depends_on = [module.vpc]
 }
@@ -187,20 +206,31 @@ module "redis" {
   maintenance_window_hour = var.maintenance_window_hour
 
   # Labels
-  redis_labels = {
-    environment = var.environment
-    managed_by  = "terraform"
-    tier        = "production"
-  }
+  redis_labels = local.common_tags
 
   depends_on = [module.vpc]
 }
 
+# GCS Module
+module "gcs" {
+  source = "./modules/gcs"
+
+  bucket_name          = var.bucket_name
+  common_tags          = local.common_tags
+  location             = var.location
+  storage_class        = var.storage_class
+  retention_period     = var.retention_period
+  cors_origin          = var.cors_origin
+  cors_method          = var.cors_method
+  cors_response_header = var.cors_response_header
+  cors_max_age_seconds = var.cors_max_age_seconds
+}
 # Pub/Sub Module - Direct configuration matching existing infrastructure
 module "pubsub" {
   source = "./modules/pubsub"
 
   gcp_project = var.gcp_project
+  environment = var.environment
   # name        = local.name
 
   # The module now directly creates the 6 topics and 1 subscription

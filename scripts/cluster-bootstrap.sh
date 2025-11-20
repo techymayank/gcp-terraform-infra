@@ -33,9 +33,9 @@ done
 # ------------------------
 # Defaults
 # ------------------------
-ENV="${ENV:-dev}"
+ENV="${ENV:-qa}"
 CLUSTER_NAME="${CLUSTER_NAME:-ruh-ai-$ENV-cluster}"
-PROJECT_ID="${PROJECT_ID:-arcadia-2-450608}"
+PROJECT_ID="${PROJECT_ID:-ruh-ai-qa}"
 CLUSTER_REGION="${CLUSTER_REGION:-us-central1}"
 ONLY="${ONLY:-all}"
 
@@ -192,17 +192,30 @@ bootstrap_ingress_nginx() {
     echo "ℹ️  Namespace $INGRESS_NAMESPACE already exists, skipping creation."
   fi
 
+  # Reserve a regional static IP (for regional GKE clusters)
+    gcloud compute addresses create nginx-ingress-ip \
+      --region=us-central1
+
+    # Get the IP address
+    STATIC_IP=$(gcloud compute addresses describe nginx-ingress-ip \
+      --region=us-central1 \
+      --format='value(address)')
+
   # Install or upgrade ingress-nginx via Helm
   if helm status ingress-nginx -n "$INGRESS_NAMESPACE" >/dev/null 2>&1; then
     echo "ℹ️  Helm release ingress-nginx already exists in $INGRESS_NAMESPACE, upgrading..."
     helm upgrade ingress-nginx ingress-nginx/ingress-nginx \
       --namespace "$INGRESS_NAMESPACE" \
-      --set controller.service.type=LoadBalancer
+      --create-namespace \
+      --set controller.service.type=LoadBalancer \
+      --set controller.service.loadBalancerIP="$STATIC_IP"
   else
     echo "ℹ️  Installing Helm release ingress-nginx in $INGRESS_NAMESPACE..."
     helm install ingress-nginx ingress-nginx/ingress-nginx \
       --namespace "$INGRESS_NAMESPACE" \
-      --set controller.service.type=LoadBalancer
+      --create-namespace \
+      --set controller.service.type=LoadBalancer \
+      --set controller.service.loadBalancerIP="$STATIC_IP"
   fi
 
   echo "✅ NGINX Ingress Controller setup complete."
@@ -226,6 +239,7 @@ bootstrap_signoz() {
   helm upgrade --install $SIGNOZ_RELEASE_NAME signoz/signoz \
     -n "$SIGNOZ_NAMESPACE" \
     --create-namespace \
+    --version 0.99.0 \
     -f ./tmp/signoz-values.yaml
 
   helm upgrade --install signoz-infra-$ENV signoz/k8s-infra \

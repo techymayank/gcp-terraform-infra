@@ -2,9 +2,9 @@
 # VPC Network
 # --------------------------------------
 resource "google_compute_network" "vpc_network" {
-  name                                      = "${var.name}-vpc"
-  auto_create_subnetworks                   = false
-  project                                   = var.gcp_project
+  name                    = "${var.name}-vpc"
+  auto_create_subnetworks = false
+  project                 = var.gcp_project
   # routing_mode                              = "REGIONAL"
   # mtu                                       = 0
   # enable_ula_internal_ipv6                  = false
@@ -16,11 +16,11 @@ resource "google_compute_network" "vpc_network" {
 # Public Subnets
 # --------------------------------------
 resource "google_compute_subnetwork" "public_subnet_1" {
-  name                       = "${var.name}-public-subnet-1"
-  ip_cidr_range              = var.public_subnet_1_cidr
-  region                     = var.gcp_region
-  network                    = google_compute_network.vpc_network.id
-  project                    = var.gcp_project
+  name          = "${var.name}-public-subnet-1"
+  ip_cidr_range = var.public_subnet_1_cidr
+  region        = var.gcp_region
+  network       = google_compute_network.vpc_network.id
+  project       = var.gcp_project
   # private_ip_google_access   = false
   # private_ipv6_google_access = "DISABLE_GOOGLE_ACCESS"
   # purpose                    = "PRIVATE"
@@ -29,11 +29,11 @@ resource "google_compute_subnetwork" "public_subnet_1" {
 }
 
 resource "google_compute_subnetwork" "public_subnet_2" {
-  name                       = "${var.name}-public-subnet-2"
-  ip_cidr_range              = var.public_subnet_2_cidr
-  region                     = var.gcp_region
-  network                    = google_compute_network.vpc_network.id
-  project                    = var.gcp_project
+  name          = "${var.name}-public-subnet-2"
+  ip_cidr_range = var.public_subnet_2_cidr
+  region        = var.gcp_region
+  network       = google_compute_network.vpc_network.id
+  project       = var.gcp_project
   # private_ip_google_access   = false
   # private_ipv6_google_access = "DISABLE_GOOGLE_ACCESS"
   # purpose                    = "PRIVATE"
@@ -45,12 +45,12 @@ resource "google_compute_subnetwork" "public_subnet_2" {
 # Private Subnets
 # --------------------------------------
 resource "google_compute_subnetwork" "private_subnet_1" {
-  name                       = "${var.name}-private-subnet-1"
-  ip_cidr_range              = var.private_subnet_1_cidr
-  region                     = var.gcp_region
-  network                    = google_compute_network.vpc_network.id
-  project                    = var.gcp_project
-  private_ip_google_access   = true
+  name                     = "${var.name}-private-subnet-1"
+  ip_cidr_range            = var.private_subnet_1_cidr
+  region                   = var.gcp_region
+  network                  = google_compute_network.vpc_network.id
+  project                  = var.gcp_project
+  private_ip_google_access = true
   # private_ipv6_google_access = "DISABLE_GOOGLE_ACCESS"
   # purpose                    = "PRIVATE"
   # stack_type                 = "IPV4_ONLY"
@@ -59,12 +59,12 @@ resource "google_compute_subnetwork" "private_subnet_1" {
 
 # Private subnet with GKE secondary ranges
 resource "google_compute_subnetwork" "private_subnet_2" {
-  name                       = "${var.name}-private-subnet-2"
-  ip_cidr_range              = var.private_subnet_2_cidr
-  region                     = var.gcp_region
-  network                    = google_compute_network.vpc_network.id
-  project                    = var.gcp_project
-  private_ip_google_access   = true
+  name                     = "${var.name}-private-subnet-2"
+  ip_cidr_range            = var.private_subnet_2_cidr
+  region                   = var.gcp_region
+  network                  = google_compute_network.vpc_network.id
+  project                  = var.gcp_project
+  private_ip_google_access = true
   # private_ipv6_google_access = "DISABLE_GOOGLE_ACCESS"
   # purpose                    = "PRIVATE"
   # stack_type                 = "IPV4_ONLY"
@@ -119,7 +119,7 @@ resource "google_compute_router_nat" "nat_gateway" {
     name                    = google_compute_subnetwork.private_subnet_1.self_link
     source_ip_ranges_to_nat = ["ALL_IP_RANGES"]
   }
-  
+
   log_config {
     enable = var.nat_log_enable
     filter = var.nat_log_filter

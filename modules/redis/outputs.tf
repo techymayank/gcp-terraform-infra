@@ -53,15 +53,15 @@ output "redis_configuration" {
 output "debug_redis_info" {
   description = "Debug information for Redis configuration validation"
   value = {
-    expected_name = "${var.name}-redis"
-    actual_name   = google_redis_instance.redis_instance.name
+    expected_name          = "${var.name}-redis"
+    actual_name            = google_redis_instance.redis_instance.name
     existing_prod_instance = "ruh-ai-prod-redis"
     configuration_matches = {
-      tier           = google_redis_instance.redis_instance.tier == "STANDARD_HA"
-      memory         = google_redis_instance.redis_instance.memory_size_gb == 2
-      version        = google_redis_instance.redis_instance.redis_version == "REDIS_7_2"
-      auth           = google_redis_instance.redis_instance.auth_enabled == true
-      connect_mode   = google_redis_instance.redis_instance.connect_mode == "PRIVATE_SERVICE_ACCESS"
+      tier         = google_redis_instance.redis_instance.tier == "STANDARD_HA"
+      memory       = google_redis_instance.redis_instance.memory_size_gb == 2
+      version      = google_redis_instance.redis_instance.redis_version == "REDIS_7_2"
+      auth         = google_redis_instance.redis_instance.auth_enabled == true
+      connect_mode = google_redis_instance.redis_instance.connect_mode == "PRIVATE_SERVICE_ACCESS"
     }
   }
 }

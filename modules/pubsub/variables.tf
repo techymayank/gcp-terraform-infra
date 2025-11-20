@@ -2,6 +2,10 @@ variable "gcp_project" {
   description = "Project in which GCP Resources to be created"
   type        = string
 }
+variable "environment" {
+  description = "Environment for the Pub/Sub resources (e.g., dev, qa, prod)"
+  type        = string
+}
 
 # variable "name" {
 #   description = "Name of the resources (not used in current implementation)"

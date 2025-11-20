@@ -1,13 +1,14 @@
 # GCP Terraform Infrastructure - Multi-Environment Configuration
 
-This repository contains Terraform configurations for deploying a complete GCP infrastructure stack including VPC, GKE, CloudSQL, Redis, and Pub/Sub across multiple environments.
+This repository contains Terraform configurations for deploying a complete GCP infrastructure stack including VPC, GKE, CloudSQL, Redis, GCS, and Pub/Sub across multiple environments.
 
 ## 🏗️ Infrastructure Components
 
 - **VPC**: Custom network with public/private subnets and NAT gateway
-- **GKE**: Kubernetes cluster with two independently configurable node pools (general and livekit)
+- **GKE**: Kubernetes cluster with three independently configurable node pools (general, livekit, and embedding)
 - **CloudSQL**: PostgreSQL database with backup and HA options
 - **Redis**: In-memory cache with persistence options
+- **GCS**: Google Cloud Storage bucket with CORS configuration and retention policies
 - **Pub/Sub**: Message queue for event-driven architecture (currently: gmail-notifications and mcp-deployment topics)
 
 ## 📁 Project Structure
@@ -16,39 +17,50 @@ This repository contains Terraform configurations for deploying a complete GCP i
 .
 ├── main.tf                    # Root module configuration
 ├── variables.tf               # Variable definitions
-├── terraform.tfvars           # Production environment values
+├── terraform.tfvars           # Example values (commented out for reference)
 ├── outputs.tf                 # Output definitions
 ├── provider.tf                # Provider configuration
 ├── local-values.tf            # Local value definitions
 ├── modules/                   # Reusable Terraform modules
 │   ├── vpc/                   # VPC module
-│   ├── gke/                   # GKE module
+│   ├── gke/                   # GKE module with 3 node pools
 │   ├── cloudsql/              # CloudSQL module
 │   ├── redis/                 # Redis module
+│   ├── gcs/                   # Google Cloud Storage module
 │   └── pubsub/                # Pub/Sub module
 └── environments/              # Environment-specific configurations
-    ├── dev.tfvars             # Development environment
-    └── staging.tfvars         # Staging environment
+    ├── dev/                   # Development environment
+    │   ├── backend-config.hcl
+    │   └── dev.tfvars
+    ├── qa/                    # QA environment
+    │   ├── backend-config.hcl
+    │   └── qa.tfvars
+    └── prod/                  # Production environment
+        ├── backend-config.hcl
+        └── prod.tfvars
 ```
 
 ## 🚀 Node Pool Configuration
 
-The GKE cluster is provisioned with two node pools, each with its own set of variables in `terraform.tfvars`:
+The GKE cluster is provisioned with three node pools, each with its own set of variables:
 
 | Node Pool         | Variable Prefix         | Example Variable                |
 |-------------------|------------------------|---------------------------------|
 | General           | (no prefix)            | `machine_type`, `node_labels`   |
 | Livekit           | `livekit_`             | `livekit_machine_type`, `livekit_node_labels` |
+| Embedding         | `embedding_`           | `embedding_machine_type`, `embedding_node_labels` |
 
-See the `terraform.tfvars` file for a side-by-side structure and comments.
+See the environment-specific `.tfvars` files in the `environments/` directory for configuration examples.
 
 ## 🚀 Available Environments
 
 | Environment | File | Description |
 |------------|------|-------------|
-| **Development** | `environments/dev.tfvars` | Cost-optimized, minimal resources, can scale to zero |
-| **Staging** | `environments/staging.tfvars` | Production-like, moderate resources |
-| **Production** | `terraform.tfvars` | Full HA, maximum reliability |
+| **Development** | `environments/dev/dev.tfvars` | Cost-optimized, minimal resources, can scale to zero |
+| **QA** | `environments/qa/qa.tfvars` | Testing environment, moderate resources |
+| **Production** | `environments/prod/prod.tfvars` | Full HA, maximum reliability |
+
+**Note:** The root `terraform.tfvars` file is commented out and serves as documentation/reference only. Always use environment-specific tfvars files from the `environments/` directory.
 
 ## 🔧 Prerequisites & Setup Guide
 
@@ -123,8 +135,12 @@ gcloud services enable \
   sqladmin.googleapis.com \
   redis.googleapis.com \
   pubsub.googleapis.com \
+  storage.googleapis.com \
   logging.googleapis.com \
-  monitoring.googleapis.com
+  monitoring.googleapis.com \
+  sts.googleapis.com \
+  iamcredentials.googleapis.com
+
 ```
 
 ### 5️⃣ Verify IAM Permissions
@@ -137,8 +153,10 @@ The account you authenticate with (`gcloud auth login`) must have at least:
   - `roles/cloudsql.admin`
   - `roles/redis.admin`
   - `roles/pubsub.admin`
+  - `roles/storage.admin`
   - `roles/iam.serviceAccountAdmin`
   - `roles/iam.serviceAccountUser`
+  - `roles/servicenetworking.networksAdmin`
 
 ### 6️⃣ Clone Terraform Code
 
@@ -150,9 +168,15 @@ cd gcp-migration
 ### 7️⃣ Initialize Terraform
 
 ```bash
-terraform init
-terraform plan
-terraform apply
+# Initialize Terraform with environment-specific backend
+# For Development
+terraform init --backend-config=environments/dev/backend-config.hcl
+
+# For QA
+terraform init --backend-config=environments/qa/backend-config.hcl
+
+# For Production
+terraform init --backend-config=environments/prod/backend-config.hcl
 ```
 
 ---
@@ -163,6 +187,7 @@ terraform apply
 - Cloud SQL Admin API
 - Cloud Memorystore for Redis API
 - Cloud Pub/Sub API
+- Cloud Storage API
 - Logging API
 - Monitoring API
 - IAM API
@@ -182,6 +207,59 @@ The current Pub/Sub configuration includes:
 
 Container analysis topics/subscriptions are commented out in the current configuration.
 
+## 📦 Google Cloud Storage (GCS) Configuration
+
+The GCS module provides a storage bucket with the following features:
+- **Multi-region location**: US multi-region for high availability
+- **CORS configuration**: Configured for `*.ruh.ai` domains
+- **Retention policy**: Configurable retention period (default: 7 days)
+- **Access control**: Uniform bucket-level access
+- **Public access**: Configured with allUsers having Storage Object Creator and Viewer roles
+- **Versioning**: Disabled by default
+
+## 🏷️ Resource Tagging Strategy
+
+All supported resources are automatically tagged with common tags from `local-values.tf`:
+- **owners**: Project name (e.g., "ruh-ai")
+- **environment**: Environment name (e.g., "dev", "qa", "prod")
+
+Resources that support and use common tags:
+- ✅ GKE Cluster (`resource_labels`)
+- ✅ Cloud Storage Bucket (`labels`)
+- ✅ Cloud SQL Instance (`user_labels`)
+- ✅ Redis/Memorystore Instance (`labels`)
+
+Note: VPC networks and subnets don't support labels in Google Cloud.
+
+## 🔧 Deployment Scripts
+
+The project includes automation scripts to simplify deployment:
+
+### **scripts/terraform.sh**
+Handles the complete Terraform lifecycle:
+- Initializes with environment-specific backend
+- Validates configuration
+- Creates and shows plan
+- Applies changes with confirmation
+- Logs all operations to `./logs/`
+
+Usage:
+```bash
+./scripts/terraform.sh . <environment>
+# Example: ./scripts/terraform.sh . dev
+```
+
+### **migration.sh**
+Complete infrastructure and application deployment:
+- Runs terraform.sh for infrastructure
+- Bootstraps cluster with required addons (ESO, Kafka, SigNoz, etc.)
+- Can deploy microservices (if enabled)
+
+Usage:
+```bash
+./migration.sh  # Will prompt for environment
+```
+
 ## 📋 Quick Start
 
 1. **Clone the repository**:
@@ -191,24 +269,53 @@ Container analysis topics/subscriptions are commented out in the current configu
    ```
 
 2. **Update project configuration**:
-   - Edit `terraform.tfvars` (or environment-specific file)
-   - Replace `"exmaple"` with your actual GCP project ID
-   - Adjust other variables as needed
+   - Choose your environment: `dev`, `qa`, or `prod`
+   - **IMPORTANT**: Review and update the corresponding file in `environments/<env>/<env>.tfvars`
+   - Replace the GCP project ID with your actual project ID
+   - Verify all environment-specific settings (instance sizes, node counts, etc.)
+   - Adjust other variables as needed for your requirements
 
-3. **Initialize Terraform**:
+3. **Initialize Terraform with environment-specific backend**:
    ```bash
-   terraform init
+   # For development
+   terraform init --backend-config=environments/dev/backend-config.hcl
+   
+   # For QA
+   terraform init --backend-config=environments/qa/backend-config.hcl
+   
+   # For production
+   terraform init --backend-config=environments/prod/backend-config.hcl
    ```
 
 4. **Deploy infrastructure**:
-   ```bash
-   # For production
-   terraform plan
-   terraform apply
 
-   # For other environments
-   terraform plan -var-file="environments/dev.tfvars"
-   terraform apply -var-file="environments/dev.tfvars"
+   **Option A: Using automation scripts (Recommended)**
+   ```bash
+   # Using terraform.sh script (handles init, validate, plan, apply)
+   ./scripts/terraform.sh . dev    # For development
+   ./scripts/terraform.sh . qa     # For QA
+   ./scripts/terraform.sh . prod   # For production
+
+   # Using migration.sh (includes terraform + cluster bootstrap)
+   ./migration.sh    # Will prompt for environment
+   ```
+
+   **Option B: Using bare Terraform commands**
+   ```bash
+   # For development
+   terraform init --backend-config=environments/dev/backend-config.hcl
+   terraform plan -var-file="environments/dev/dev.tfvars"
+   terraform apply -var-file="environments/dev/dev.tfvars"
+
+   # For QA
+   terraform init --backend-config=environments/qa/backend-config.hcl
+   terraform plan -var-file="environments/qa/qa.tfvars"
+   terraform apply -var-file="environments/qa/qa.tfvars"
+
+   # For production
+   terraform init --backend-config=environments/prod/backend-config.hcl
+   terraform plan -var-file="environments/prod/prod.tfvars"
+   terraform apply -var-file="environments/prod/prod.tfvars"
    ```
 
 ## 🌍 Environment Management
@@ -231,13 +338,13 @@ infrastructure/
 │   ├── terraform.tfvars        # Dev-specific values
 │   ├── modules/                # Complete copy of modules
 │   └── .terraform/             # Isolated state and providers
-├── staging/
+├── qa/
 │   ├── main.tf                 # Complete copy of main configuration
 │   ├── variables.tf            # Complete copy of variable definitions
 │   ├── outputs.tf              # Complete copy of outputs
 │   ├── provider.tf             # Provider configuration
 │   ├── local-values.tf         # Local values
-│   ├── terraform.tfvars        # Staging-specific values
+│   ├── terraform.tfvars        # QA-specific values
 │   ├── modules/                # Complete copy of modules
 │   └── .terraform/             # Isolated state and providers
 └── prod/
@@ -254,33 +361,33 @@ infrastructure/
 **Setup commands for directory-based approach:**
 ```bash
 # Create environment directories
-mkdir -p infrastructure/{dev,staging,prod}
+mkdir -p infrastructure/{dev,qa,prod}
 
 # Copy all files to dev environment
 cp -r *.tf modules infrastructure/dev/
-cp environments/dev.tfvars infrastructure/dev/terraform.tfvars
+cp environments/dev/dev.tfvars infrastructure/dev/terraform.tfvars
 
-# Copy all files to staging environment
-cp -r *.tf modules infrastructure/staging/
-cp environments/staging.tfvars infrastructure/staging/terraform.tfvars
+# Copy all files to qa environment
+cp -r *.tf modules infrastructure/qa/
+cp environments/qa/qa.tfvars infrastructure/qa/terraform.tfvars
 
 # Copy all files to prod environment
 cp -r *.tf modules infrastructure/prod/
-cp terraform.tfvars infrastructure/prod/terraform.tfvars
+cp environments/prod/prod.tfvars infrastructure/prod/terraform.tfvars
 
 # Initialize and apply in each directory independently
 cd infrastructure/dev
-terraform init
+terraform init  # No backend-config needed as each dir has its own backend
 terraform plan
 terraform apply
 
-cd ../staging
-terraform init
+cd ../qa
+terraform init  # No backend-config needed as each dir has its own backend
 terraform plan
 terraform apply
 
 cd ../prod
-terraform init
+terraform init  # No backend-config needed as each dir has its own backend
 terraform plan
 terraform apply
 ```
@@ -305,20 +412,25 @@ Workspaces provide isolated state files while sharing the same configuration cod
 **Note:** While workspaces have several advantages (single codebase, isolated state, easy switching), they can be a bit complex to manage, especially for teams new to Terraform or when advanced state management is required.
 
 ```bash
+# Initialize with backend config for the environment
+terraform init --backend-config=environments/dev/backend-config.hcl
+
 # Create and switch to development workspace
 terraform workspace new dev
 terraform workspace select dev
-terraform apply -var-file="environments/dev.tfvars"
+terraform apply -var-file="environments/dev/dev.tfvars"
 
-# Create and switch to staging workspace
-terraform workspace new staging
-terraform workspace select staging
-terraform apply -var-file="environments/staging.tfvars"
+# For QA workspace (reinitialize with QA backend)
+terraform init --backend-config=environments/qa/backend-config.hcl -reconfigure
+terraform workspace new qa
+terraform workspace select qa
+terraform apply -var-file="environments/qa/qa.tfvars"
 
-# Create and switch to production workspace
+# For production workspace (reinitialize with prod backend)
+terraform init --backend-config=environments/prod/backend-config.hcl -reconfigure
 terraform workspace new prod
 terraform workspace select prod
-terraform apply
+terraform apply -var-file="environments/prod/prod.tfvars"
 
 # List all workspaces
 terraform workspace list
@@ -336,9 +448,14 @@ terraform workspace select dev
 - Easy switching between environments
 - State stored as: `terraform.tfstate.d/<workspace>/terraform.tfstate`
 
-### Option 3: Using Remote Backend with Workspaces
+### Current Backend Configuration
 
-For team collaboration, use GCS backend with workspaces (see provider.tf for configuration).
+This project already uses remote GCS backend with environment-specific configurations:
+- Each environment has its own `backend-config.hcl` file in `environments/<env>/`
+- Backend configuration is applied during `terraform init` with `--backend-config` parameter
+- State files are stored separately for each environment in GCS
+
+See `provider.tf` for the backend configuration template and `environments/*/backend-config.hcl` for environment-specific settings.
 
 ## Key Differences Between Environments
 
@@ -350,9 +467,9 @@ For team collaboration, use GCS backend with workspaces (see provider.tf for con
 - **Backups**: Disabled to reduce costs
 - **High Availability**: Disabled (BASIC tier for Redis, ZONAL for CloudSQL)
 
-### Staging Environment
-- **Production-like**: Mimics production configuration but with moderate resources
-- **Security**: Private IPs only, similar to production
+### QA Environment
+- **Testing-focused**: Balanced between cost and production-like setup
+- **Security**: Mixed configuration for testing scenarios
 - **Protection**: Deletion protection enabled
 - **Scaling**: Moderate scaling limits
 - **Backups**: Enabled with shorter retention
@@ -366,20 +483,32 @@ For team collaboration, use GCS backend with workspaces (see provider.tf for con
 - **Backups**: Full backup strategy with longer retention
 - **High Availability**: REGIONAL CloudSQL, STANDARD_HA Redis
 
-## Environment Variables to Update
+## ⚠️ Pre-Deployment Checklist
 
-Before deploying, ensure you update these critical variables in each environment file:
+Before deploying, **ALWAYS** review and update the environment-specific tfvars file:
 
-1. **gcp_project**: Replace with your actual GCP project ID
-2. **gcp_region**: Adjust if deploying to different regions
-3. **Database credentials**: Use Secret Manager for production passwords
-4. **CIDR ranges**: Adjust if you have network conflicts
+### Critical Variables to Verify:
+1. **gcp_project**: Must be your actual GCP project ID
+2. **gcp_region**: Verify the deployment region
+3. **environment**: Confirm it matches your intended environment
+4. **Database credentials**: Use Secret Manager for production
+5. **CIDR ranges**: Check for conflicts with existing networks
+6. **Instance sizes**: Verify they match your requirements
+7. **Node counts**: Ensure min/max values are appropriate
+8. **Deletion protection**: Should be `true` for production
+9. **Backup settings**: Verify retention and frequency
+10. **bucket_name**: Must be globally unique for GCS
+
+### Environment File Locations:
+- Development: `environments/dev/dev.tfvars`
+- QA: `environments/qa/qa.tfvars`
+- Production: `environments/prod/prod.tfvars`
 
 ## Best Practices
 
 1. **State Management**: Always use separate state files for each environment (workspaces handle this automatically)
 2. **Secret Management**: Never commit passwords to version control. Use GCP Secret Manager
-3. **Testing**: Always test changes in dev, then staging, before applying to production
+3. **Testing**: Always test changes in dev, then QA, before applying to production
 4. **Backup**: Take snapshots before major changes in production
 5. **Monitoring**: Set up monitoring and alerting for each environment
 
@@ -394,19 +523,18 @@ To create a custom environment configuration:
 
 ## 🔐 Remote State Management
 
-For production use, configure remote state backend in `provider.tf`. The GCS backend configuration is included but commented out. Uncomment and configure it for your environment:
+This project uses GCS backend for remote state management. The backend configuration is defined in:
+- **Base configuration**: `provider.tf` (defines the backend type)
+- **Environment-specific**: `environments/<env>/backend-config.hcl` (bucket, prefix, etc.)
 
-```hcl
-terraform {
-  backend "gcs" {
-    bucket = "your-terraform-state-bucket"
-    prefix = "terraform/state"
-  }
-}
+Each environment maintains its own state file in GCS:
+- Development: State stored as configured in `environments/dev/backend-config.hcl`
+- QA: State stored as configured in `environments/qa/backend-config.hcl`
+- Production: State stored as configured in `environments/prod/backend-config.hcl`
+
+To initialize with the correct backend:
+```bash
+terraform init --backend-config=environments/<env>/backend-config.hcl
 ```
 
-When using workspaces with GCS backend, states are stored as:
-- `terraform/state/default.tfstate` (default workspace)
-- `terraform/state/dev.tfstate` (dev workspace)
-- `terraform/state/staging.tfstate` (staging workspace)
-- `terraform/state/prod.tfstate` (prod workspace)
+**Note**: Always use the environment-specific backend configuration to ensure state isolation between environments.

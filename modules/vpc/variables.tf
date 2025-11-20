@@ -133,5 +133,5 @@ variable "private_services_ip_range" {
 variable "private_services_ip_prefix_length" {
   description = "Prefix length for private services IP range (/16 recommended for production)"
   type        = number
-  default     = 16  # Provides 10.150.0.0 - 10.150.255.255 (65,536 IPs)
+  default     = 16 # Provides 10.150.0.0 - 10.150.255.255 (65,536 IPs)
 }

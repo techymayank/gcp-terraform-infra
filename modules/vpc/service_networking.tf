@@ -19,8 +19,8 @@ resource "google_service_networking_connection" "private_vpc_connection" {
   network                 = google_compute_network.vpc_network.id
   service                 = "servicenetworking.googleapis.com"
   reserved_peering_ranges = [google_compute_global_address.private_services_ip.name]
-  
-  deletion_policy = "ABANDON"  # Prevents accidental deletion of the peering
+
+  deletion_policy = "ABANDON" # Prevents accidental deletion of the peering
 }
 
 # Note: Google Cloud will automatically allocate IPs from this range to services
