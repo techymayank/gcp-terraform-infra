@@ -7,11 +7,12 @@ data "google_compute_zones" "available" {
 
 # Resource: GKE Cluster
 resource "google_container_cluster" "gke_cluster" {
-  name               = "${var.name}-cluster"
-  location           = var.gcp_region
+  name            = "${var.name}-cluster"
+  resource_labels = var.common_tags
+  location        = var.gcp_region
   # Don't specify min_master_version when using release channels
   # min_master_version = var.cluster_kubernetes_version
-  
+
   # Node Locations: Get from Datasource: google_compute_zones
   node_locations = data.google_compute_zones.available.names
 
@@ -28,7 +29,7 @@ resource "google_container_cluster" "gke_cluster" {
   default_max_pods_per_node = 110
   networking_mode           = "VPC_NATIVE"
   enable_shielded_nodes     = true
-  
+
   # In production, change it to true (Enable it to avoid accidental deletion)
   deletion_protection = var.deletion_protection
 
@@ -54,7 +55,7 @@ resource "google_container_cluster" "gke_cluster" {
   }
 
   cluster_autoscaling {
-    enabled             = false  # Disabled because we're managing node pools separately
+    enabled = false # Disabled because we're managing node pools separately
   }
 
   # database_encryption {
@@ -80,7 +81,7 @@ resource "google_container_cluster" "gke_cluster" {
 
   monitoring_config {
     enable_components = ["SYSTEM_COMPONENTS", "APISERVER", "CONTROLLER_MANAGER", "SCHEDULER"]
-    
+
     # managed_prometheus {
     #   enabled = false
     # }
@@ -124,7 +125,7 @@ resource "google_container_cluster" "gke_cluster" {
     enable_private_endpoint = var.enable_private_endpoint
     enable_private_nodes    = var.enable_private_nodes
     master_ipv4_cidr_block  = var.master_ip_range
-    
+
     # Only include master_global_access_config when needed
     # dynamic "master_global_access_config" {
     #   for_each = var.enable_private_endpoint ? [1] : []

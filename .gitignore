@@ -2,5 +2,5 @@
 tmp/
 logs/
 deployments/
-.terraform*
+.terraform
 tfplan

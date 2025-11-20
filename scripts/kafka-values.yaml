@@ -2,19 +2,38 @@ clusterId: auto-generate
 controller:
   replicaCount: 3
   resourcesPreset: medium
-externalAccess:
-  enabled: false
-  autoDiscovery:
-    enabled: true
-  controller:
-    annotations:
-      external-dns.alpha.kubernetes.io/hostname: '{{ .targetPod }}.${CLUSTER_NAME}.ruh.ai'
+defaultInitContainers:
+  prepareConfig:
+    image:
+      registry: docker.io
+      repository: bitnamilegacy/kafka
+      tag: 4.0.0-debian-12-r0
+# externalAccess:
+#   autoDiscovery:
+#     enabled: true
+#   # broker:
+#   #   service:
+#   #     # domain: 35.238.127.110
+#   #     type: ClusterIP
+#   controller:
+#     annotations:
+#       external-dns.alpha.kubernetes.io/hostname: '{{ .targetPod }}.ruh.ai'
+#     service:
+#       # domain: 35.238.127.110
+#       type: ClusterIP
+#   enabled: true
+image:
+  debug: true
+  registry: docker.io
+  repository: bitnamilegacy/kafka
+  tag: 4.0.0-debian-12-r0
 listeners:
   client:
     protocol: PLAINTEXT
   external:
     protocol: PLAINTEXT
+overrideConfiguration:
+  max.message.bytes: 10485760
+  message.max.bytes: 10485760
 rbac:
   create: true
-image:
-  debug: true

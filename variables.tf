@@ -544,3 +544,126 @@ variable "redis_read_replicas_mode" {
   type        = string
   default     = "READ_REPLICAS_DISABLED"
 }
+# Variables for embedding node pool
+variable "embedding_initial_node_count" {
+  description = "Initial number of nodes for the embedding node pool"
+  type        = number
+  default     = 1
+}
+
+variable "embedding_min_node_count" {
+  description = "Minimum number of nodes for the embedding node pool"
+  type        = number
+  default     = 1
+}
+
+variable "embedding_max_node_count" {
+  description = "Maximum number of nodes for the embedding node pool"
+  type        = number
+  default     = 3
+}
+
+variable "embedding_preemptible_nodes" {
+  description = "Whether the embedding node pool uses preemptible nodes"
+  type        = bool
+  default     = false
+}
+
+variable "embedding_machine_type" {
+  description = "Machine type for the embedding node pool"
+  type        = string
+  default     = "e2-medium"
+}
+
+variable "embedding_node_disk_size_gb" {
+  description = "Disk size in GB for the embedding node pool"
+  type        = number
+  default     = 100
+}
+
+variable "embedding_node_disk_type" {
+  description = "Disk type for the embedding node pool"
+  type        = string
+  default     = "pd-standard"
+}
+
+variable "embedding_node_labels" {
+  description = "Labels for the embedding node pool"
+  type        = map(string)
+  default     = {}
+}
+
+variable "embedding_node_tags" {
+  description = "Tags for the embedding node pool"
+  type        = list(string)
+  default     = []
+}
+
+variable "embedding_node_auto_upgrade" {
+  description = "Whether to enable auto-upgrade for the embedding node pool"
+  type        = bool
+  default     = true
+}
+
+variable "embedding_node_auto_repair" {
+  description = "Whether to enable auto-repair for the embedding node pool"
+  type        = bool
+  default     = true
+}
+
+variable "embedding_max_surge" {
+  description = "Maximum surge for the embedding node pool upgrades"
+  type        = number
+  default     = 1
+}
+
+variable "embedding_max_unavailable" {
+  description = "Maximum unavailable nodes during the embedding node pool upgrades"
+  type        = number
+  default     = 0
+}
+variable "bucket_name" {
+  description = "The name of the GCS bucket"
+  type        = string
+}
+
+variable "location" {
+  description = "The location of the GCS bucket"
+  type        = string
+  default     = "us" # Multi-region in the United States
+}
+
+variable "storage_class" {
+  description = "The storage class of the GCS bucket"
+  type        = string
+  default     = "STANDARD"
+}
+variable "retention_period" {
+  description = "The retention period for objects in the GCS bucket, in seconds"
+  type        = number
+  default     = 604800 # 7 days
+}
+
+variable "cors_origin" {
+  description = "The allowed origins for CORS"
+  type        = list(string)
+  default     = ["https://*.ruh.ai", "http://*.ruh.ai"]
+}
+
+variable "cors_method" {
+  description = "The allowed methods for CORS"
+  type        = list(string)
+  default     = ["GET", "HEAD", "PUT", "OPTIONS"]
+}
+
+variable "cors_response_header" {
+  description = "The allowed response headers for CORS"
+  type        = list(string)
+  default     = ["Content-Type", "Access-Control-Allow-Origin", "x-goog-meta-*"]
+}
+
+variable "cors_max_age_seconds" {
+  description = "The maximum age for CORS preflight requests"
+  type        = number
+  default     = 3600
+}

@@ -276,3 +276,86 @@ variable "livekit_max_unavailable" {
 #   type        = list(string)
 #   default     = []
 # }
+# Variables for embedding node pool
+variable "embedding_initial_node_count" {
+  description = "Initial number of nodes for the embedding node pool"
+  type        = number
+  default     = 1
+}
+
+variable "embedding_min_node_count" {
+  description = "Minimum number of nodes for the embedding node pool"
+  type        = number
+  default     = 1
+}
+
+variable "embedding_max_node_count" {
+  description = "Maximum number of nodes for the embedding node pool"
+  type        = number
+  default     = 3
+}
+
+variable "embedding_preemptible_nodes" {
+  description = "Whether the embedding node pool uses preemptible nodes"
+  type        = bool
+  default     = false
+}
+
+variable "embedding_machine_type" {
+  description = "Machine type for the embedding node pool"
+  type        = string
+  default     = "e2-medium"
+}
+
+variable "embedding_node_disk_size_gb" {
+  description = "Disk size in GB for the embedding node pool"
+  type        = number
+  default     = 100
+}
+
+variable "embedding_node_disk_type" {
+  description = "Disk type for the embedding node pool"
+  type        = string
+  default     = "pd-standard"
+}
+
+variable "embedding_node_labels" {
+  description = "Labels for the embedding node pool"
+  type        = map(string)
+  default     = {}
+}
+
+variable "embedding_node_tags" {
+  description = "Tags for the embedding node pool"
+  type        = list(string)
+  default     = []
+}
+
+variable "embedding_node_auto_upgrade" {
+  description = "Whether to enable auto-upgrade for the embedding node pool"
+  type        = bool
+  default     = true
+}
+
+variable "embedding_node_auto_repair" {
+  description = "Whether to enable auto-repair for the embedding node pool"
+  type        = bool
+  default     = true
+}
+
+variable "embedding_max_surge" {
+  description = "Maximum surge for the embedding node pool upgrades"
+  type        = number
+  default     = 1
+}
+
+variable "embedding_max_unavailable" {
+  description = "Maximum unavailable nodes during the embedding node pool upgrades"
+  type        = number
+  default     = 0
+}
+variable "common_tags" {
+  description = "Common tags to be applied to the GKE cluster"
+  type        = map(string)
+  default     = {}
+}

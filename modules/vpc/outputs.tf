@@ -116,9 +116,9 @@ output "debug_vpc_info" {
       }
     }
     expected_vs_terraformer = {
-      expected_vpc        = "${var.name}-vpc"
-      terraformer_vpc     = "ruh-ai-dev-vpc"
-      matches             = "${var.name}-vpc" == "ruh-ai-dev-vpc"
+      expected_vpc    = "${var.name}-vpc"
+      terraformer_vpc = "ruh-ai-dev-vpc"
+      matches         = "${var.name}-vpc" == "ruh-ai-dev-vpc"
     }
   }
 }

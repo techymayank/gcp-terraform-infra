@@ -25,18 +25,18 @@ resource "google_pubsub_topic" "mcp_deployment" {
 }
 
 resource "google_pubsub_topic" "sql_backup_pubsub" {
-  name    = "sql-backup-pubsub"
+  name    = "sql-backup-pubsub-${var.environment}"
   project = var.gcp_project
 }
 
 resource "google_pubsub_topic" "gmail-notifications" {
-  name    = "gmail-notifications"
+  name    = "gmail-notifications-${var.environment}"
   project = var.gcp_project
 }
 
 # Pub/Sub Subscription
 resource "google_pubsub_subscription" "mcp_deployment_subscription" {
-  name                         = "mcp-deployment-subscription"
+  name                         = "mcp-deployment-subscription-${var.environment}"
   topic                        = google_pubsub_topic.mcp_deployment.name
   project                      = var.gcp_project
   ack_deadline_seconds         = 10
@@ -52,8 +52,8 @@ resource "google_pubsub_subscription" "mcp_deployment_subscription" {
 
 # Pub/Sub Subscription for gmail-notifications (push)
 resource "google_pubsub_subscription" "gmail_notifications_push" {
-  name   = "gmail-notifications-sub"
-  topic  = google_pubsub_topic.gmail-notifications.name
+  name    = "gmail-notifications-sub"
+  topic   = google_pubsub_topic.gmail-notifications.name
   project = var.gcp_project
 
   push_config {
