@@ -58,6 +58,7 @@
 # node_disk_size_gb  = 50
 # node_disk_type     = "pd-balanced"
 # node_labels        = {}
+# node_resource_label_type = "general"  # Resource label type for node pool
 # node_tags          = []
 # node_auto_upgrade  = true
 # node_auto_repair   = true
@@ -75,6 +76,7 @@
 # livekit_node_disk_size_gb  = 50
 # livekit_node_disk_type     = "pd-balanced"
 # livekit_node_labels        = { dedicated = "livekit" }
+# livekit_resource_label_type = "livekit"  # Resource label type for livekit node pool
 # livekit_node_tags          = []
 # livekit_node_auto_upgrade  = true
 # livekit_node_auto_repair   = true
@@ -91,6 +93,7 @@
 # embedding_node_disk_size_gb  = 100
 # embedding_node_disk_type     = "pd-standard"
 # embedding_node_labels        = { dedicated = "embedding" }
+# embedding_resource_label_type = "embedding"  # Resource label type for embedding node pool
 # embedding_node_tags          = []
 # embedding_node_auto_upgrade  = true
 # embedding_node_auto_repair   = true
@@ -190,3 +193,42 @@
 # # - min_node_count = 0 (to scale down to zero)
 # # - redis_tier = "BASIC" (for non-HA in dev)
 # # - enable_public_ip = true (for easier access in dev)
+
+# # ============================================================================
+# # OIDC Configuration for GitHub Actions
+# # ============================================================================
+# # REQUIRED: This must be configured for OIDC to work
+# github_org = "your-github-org" # TODO: Replace with your GitHub organization
+
+# # OPTIONAL: Only override these if you need different values than the defaults
+# # The module provides sensible defaults for all of these
+
+# # Custom pool and provider IDs (defaults: "github-pool" and "github-provider")
+# # oidc_pool_id     = "custom-pool-id"
+# # oidc_provider_id = "custom-provider-id"
+
+# # Custom service account ID (default: "github-actions-sa")
+# # oidc_service_account_id = "custom-sa-id"
+
+# # Override default IAM roles (default includes: container.developer, artifactregistry.writer,
+# # iam.workloadIdentityUser, run.admin, secretmanager.secretAccessor)
+# # oidc_service_account_roles = [
+# #   "roles/container.developer",
+# #   "roles/artifactregistry.writer",
+# #   "roles/iam.workloadIdentityUser",
+# #   "roles/run.admin",
+# #   "roles/secretmanager.secretAccessor",
+# #   "roles/cloudsql.client",  # Add if needed
+# #   "roles/redis.editor",     # Add if needed
+# # ]
+
+# # Environment-specific service accounts (optional - for advanced setups)
+# # oidc_environment_service_accounts = {
+# #   "prod" = {
+# #     account_id       = "github-actions-prod"
+# #     display_name     = "GitHub Actions Prod"
+# #     description      = "Service account for production deployments"
+# #     roles            = ["roles/container.admin", "roles/storage.admin"]
+# #     allowed_branches = ["main", "master"]
+# #   }
+# # }

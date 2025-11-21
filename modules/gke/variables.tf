@@ -8,6 +8,11 @@ variable "gcp_region" {
   type        = string
 }
 
+variable "environment" {
+  description = "Environment name (dev, staging, prod)"
+  type        = string
+  default     = "dev"
+}
 variable "name" {
   description = "Name prefix for resources"
   type        = string
@@ -143,6 +148,12 @@ variable "node_labels" {
   default     = {}
 }
 
+variable "node_resource_label_type" {
+  description = "Type label for the general node pool resource labels"
+  type        = string
+  default     = "general"
+}
+
 variable "node_tags" {
   description = "Network tags to apply to nodes"
   type        = list(string)
@@ -220,6 +231,12 @@ variable "livekit_node_labels" {
   description = "Labels to apply to livekit nodes"
   type        = map(string)
   default     = {}
+}
+
+variable "livekit_resource_label_type" {
+  description = "Type label for the livekit node pool resource labels"
+  type        = string
+  default     = "livekit"
 }
 
 variable "livekit_node_tags" {
@@ -323,6 +340,12 @@ variable "embedding_node_labels" {
   description = "Labels for the embedding node pool"
   type        = map(string)
   default     = {}
+}
+
+variable "embedding_resource_label_type" {
+  description = "Type label for the embedding node pool resource labels"
+  type        = string
+  default     = "embedding"
 }
 
 variable "embedding_node_tags" {

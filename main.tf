@@ -37,7 +37,7 @@ module "gke" {
   vpc_network_name = module.vpc.vpc_network_name
   gke_subnet_name  = module.vpc.gke_subnet_name
   common_tags      = local.common_tags
-
+  environment      = var.environment
   # Cluster configuration
   # cluster_kubernetes_version = var.cluster_kubernetes_version
   # node_kubernetes_version    = var.node_kubernetes_version
@@ -57,26 +57,28 @@ module "gke" {
   enable_workload_identity = var.enable_workload_identity
 
   # Node pool configuration
-  initial_node_count = var.initial_node_count
-  min_node_count     = var.min_node_count
-  max_node_count     = var.max_node_count
-  preemptible_nodes  = var.preemptible_nodes
-  machine_type       = var.machine_type
-  node_disk_size_gb  = var.node_disk_size_gb
-  node_disk_type     = var.node_disk_type
-  node_labels        = var.node_labels
-  node_tags          = var.node_tags
+  initial_node_count       = var.initial_node_count
+  min_node_count           = var.min_node_count
+  max_node_count           = var.max_node_count
+  preemptible_nodes        = var.preemptible_nodes
+  machine_type             = var.machine_type
+  node_disk_size_gb        = var.node_disk_size_gb
+  node_disk_type           = var.node_disk_type
+  node_labels              = var.node_labels
+  node_resource_label_type = var.node_resource_label_type
+  node_tags                = var.node_tags
 
   # livekit nodepool configuration
-  livekit_initial_node_count = var.livekit_initial_node_count
-  livekit_min_node_count     = var.livekit_min_node_count
-  livekit_max_node_count     = var.livekit_max_node_count
-  livekit_preemptible_nodes  = var.livekit_preemptible_nodes
-  livekit_machine_type       = var.livekit_machine_type
-  livekit_node_disk_size_gb  = var.livekit_node_disk_size_gb
-  livekit_node_disk_type     = var.livekit_node_disk_type
-  livekit_node_labels        = var.livekit_node_labels
-  livekit_node_tags          = var.livekit_node_tags
+  livekit_initial_node_count  = var.livekit_initial_node_count
+  livekit_min_node_count      = var.livekit_min_node_count
+  livekit_max_node_count      = var.livekit_max_node_count
+  livekit_preemptible_nodes   = var.livekit_preemptible_nodes
+  livekit_machine_type        = var.livekit_machine_type
+  livekit_node_disk_size_gb   = var.livekit_node_disk_size_gb
+  livekit_node_disk_type      = var.livekit_node_disk_type
+  livekit_node_labels         = var.livekit_node_labels
+  livekit_resource_label_type = var.livekit_resource_label_type
+  livekit_node_tags           = var.livekit_node_tags
 
   # Node management
   node_auto_upgrade = var.node_auto_upgrade
@@ -92,15 +94,16 @@ module "gke" {
 
   depends_on = [module.vpc]
   # embedding nodepool configuration
-  embedding_initial_node_count = var.embedding_initial_node_count
-  embedding_min_node_count     = var.embedding_min_node_count
-  embedding_max_node_count     = var.embedding_max_node_count
-  embedding_preemptible_nodes  = var.embedding_preemptible_nodes
-  embedding_machine_type       = var.embedding_machine_type
-  embedding_node_disk_size_gb  = var.embedding_node_disk_size_gb
-  embedding_node_disk_type     = var.embedding_node_disk_type
-  embedding_node_labels        = var.embedding_node_labels
-  embedding_node_tags          = var.embedding_node_tags
+  embedding_initial_node_count  = var.embedding_initial_node_count
+  embedding_min_node_count      = var.embedding_min_node_count
+  embedding_max_node_count      = var.embedding_max_node_count
+  embedding_preemptible_nodes   = var.embedding_preemptible_nodes
+  embedding_machine_type        = var.embedding_machine_type
+  embedding_node_disk_size_gb   = var.embedding_node_disk_size_gb
+  embedding_node_disk_type      = var.embedding_node_disk_type
+  embedding_node_labels         = var.embedding_node_labels
+  embedding_resource_label_type = var.embedding_resource_label_type
+  embedding_node_tags           = var.embedding_node_tags
 
   # embedding node management
   embedding_node_auto_upgrade = var.embedding_node_auto_upgrade
@@ -235,4 +238,26 @@ module "pubsub" {
 
   # The module now directly creates the 6 topics and 1 subscription
   # that exist in the actual infrastructure as discovered by Terraformer
+}
+
+# OIDC Module - GitHub Actions authentication via Workload Identity Federation
+module "oidc" {
+  source = "./modules/oidc"
+
+  project_id = var.gcp_project
+  github_org = var.github_org
+
+  # Optional: Override default IDs if needed
+  pool_id            = var.oidc_pool_id
+  provider_id        = var.oidc_provider_id
+  service_account_id = var.oidc_service_account_id
+
+  # Optional: Override default roles if needed
+  service_account_roles = var.oidc_service_account_roles
+
+  # Advanced: Environment-specific service accounts
+  environment_service_accounts = var.oidc_environment_service_accounts
+
+  # Common tags
+  common_tags = local.common_tags
 }
