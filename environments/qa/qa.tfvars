@@ -1,5 +1,5 @@
 # ============================================================================
-# GCP Core Configuration
+# GCP Core Configuration For QA Environment
 # ============================================================================
 gcp_project = "ruh-ai-qa" # TODO: Replace with actual GCP project ID
 gcp_region  = "us-central1"
@@ -57,7 +57,8 @@ preemptible_nodes  = false
 machine_type       = "e2-standard-4"
 node_disk_size_gb  = 50
 node_disk_type     = "pd-balanced"
-node_labels        = {}
+node_labels        = { workload = "general" }
+node_resource_label_type = "general"
 node_tags          = []
 node_auto_upgrade  = true
 node_auto_repair   = true
@@ -75,6 +76,7 @@ livekit_machine_type       = "n2-custom-12-10240"
 livekit_node_disk_size_gb  = 50
 livekit_node_disk_type     = "pd-balanced"
 livekit_node_labels        = { dedicated = "livekit" }
+livekit_resource_label_type = "livekit"
 livekit_node_tags          = []
 livekit_node_auto_upgrade  = true
 livekit_node_auto_repair   = true
@@ -91,6 +93,7 @@ embedding_machine_type       = "n2-standard-4"
 embedding_node_disk_size_gb  = 100
 embedding_node_disk_type     = "pd-standard"
 embedding_node_labels        = { dedicated = "embedding" }
+embedding_resource_label_type = "embedding"
 embedding_node_tags          = []
 embedding_node_auto_upgrade  = true
 embedding_node_auto_repair   = true
@@ -174,10 +177,15 @@ bucket_name          = "ruh-qa"
 location             = "us"
 storage_class        = "STANDARD"
 retention_period     = 604800 # 7 days
-cors_origin          = ["https://*.ruh.ai", "http://*.ruh.ai"]
+cors_origin          = ["https://*.ruh.ai"]
 cors_method          = ["GET", "HEAD", "PUT", "OPTIONS"]
 cors_response_header = ["Content-Type", "Access-Control-Allow-Origin", "x-goog-meta-*"]
 cors_max_age_seconds = 3600
+
+# ============================================================================
+# OIDC Configuration for GitHub Actions
+# ============================================================================
+github_org = "ruh-ai" # TODO: Replace with your GitHub organization
 
 # ============================================================================
 # Environment-Specific Overrides

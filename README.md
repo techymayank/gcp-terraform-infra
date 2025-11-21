@@ -10,6 +10,7 @@ This repository contains Terraform configurations for deploying a complete GCP i
 - **Redis**: In-memory cache with persistence options
 - **GCS**: Google Cloud Storage bucket with CORS configuration and retention policies
 - **Pub/Sub**: Message queue for event-driven architecture (currently: gmail-notifications and mcp-deployment topics)
+- **OIDC**: Workload Identity Federation for secure GitHub Actions authentication to GCP (no service account keys needed)
 
 ## 📁 Project Structure
 
@@ -27,7 +28,8 @@ This repository contains Terraform configurations for deploying a complete GCP i
 │   ├── cloudsql/              # CloudSQL module
 │   ├── redis/                 # Redis module
 │   ├── gcs/                   # Google Cloud Storage module
-│   └── pubsub/                # Pub/Sub module
+│   ├── pubsub/                # Pub/Sub module
+│   └── oidc/                  # OIDC module for GitHub Actions authentication
 └── environments/              # Environment-specific configurations
     ├── dev/                   # Development environment
     │   ├── backend-config.hcl
@@ -139,7 +141,8 @@ gcloud services enable \
   logging.googleapis.com \
   monitoring.googleapis.com \
   sts.googleapis.com \
-  iamcredentials.googleapis.com
+  iamcredentials.googleapis.com \
+  cloudresourcemanager.googleapis.com
 
 ```
 
@@ -194,8 +197,48 @@ terraform init --backend-config=environments/prod/backend-config.hcl
 - Service Usage API
 - DNS API
 - Service Networking API
+- Security Token Service API
+- IAM Credentials API
 
 ---
+
+## 🔐 OIDC Configuration for GitHub Actions
+
+The OIDC module enables secure, keyless authentication from GitHub Actions to GCP using Workload Identity Federation. This eliminates the need for long-lived service account keys.
+
+### Features:
+- **Workload Identity Pool**: Manages external identity federation
+- **OIDC Provider**: Configured for GitHub Actions with token validation
+- **Service Account**: Dedicated account for GitHub Actions workflows
+- **IAM Roles**: Pre-configured with common CI/CD permissions:
+  - `roles/container.developer` - Deploy to GKE
+  - `roles/artifactregistry.writer` - Push container images
+  - `roles/iam.workloadIdentityUser` - Impersonate service accounts
+  - `roles/run.admin` - Deploy to Cloud Run
+  - `roles/secretmanager.secretAccessor` - Access secrets
+
+### Configuration:
+The module requires minimal configuration:
+```hcl
+github_org = "your-github-org"  # Required: Your GitHub organization name
+```
+
+Optional overrides available in tfvars:
+- `oidc_pool_id` - Custom pool ID (default: "github-pool")
+- `oidc_provider_id` - Custom provider ID (default: "github-provider")
+- `oidc_service_account_id` - Custom service account ID (default: "github-actions-sa")
+- `oidc_service_account_roles` - Custom IAM roles list
+
+### GitHub Actions Workflow Example:
+```yaml
+- uses: google-github-actions/auth@v2
+  with:
+    workload_identity_provider: ${{ vars.WIF_PROVIDER }}  # From terraform output
+    service_account: ${{ vars.WIF_SERVICE_ACCOUNT }}      # From terraform output
+```
+
+### Importing Existing OIDC Resources:
+If OIDC resources were created manually in GCP, import them using the commands in `OIDC_IMPORT_COMMANDS.md`.
 
 ## 📋 Pub/Sub Topics and Subscriptions
 

@@ -7,8 +7,8 @@ resource "google_container_node_pool" "linux_nodepool_1" {
   initial_node_count = var.initial_node_count
 
   autoscaling {
-    min_node_count  = var.min_node_count
-    max_node_count  = var.max_node_count
+    total_min_node_count  = var.min_node_count
+    total_max_node_count  = var.max_node_count
     location_policy = "BALANCED"
   }
 
@@ -38,6 +38,14 @@ resource "google_container_node_pool" "linux_nodepool_1" {
 
     labels = var.node_labels
     tags   = var.node_tags
+    # Node pool Resource labels
+    resource_labels = {
+      environment        = var.environment
+      component  = "nodepool"
+      workload       = var.node_resource_label_type
+      managed_by = "terraform"
+    }
+
   }
 
   management {
@@ -60,8 +68,8 @@ resource "google_container_node_pool" "linux_nodepool_2" {
   initial_node_count = var.livekit_initial_node_count
 
   autoscaling {
-    min_node_count  = var.livekit_min_node_count
-    max_node_count  = var.livekit_max_node_count
+    total_min_node_count  = var.livekit_min_node_count
+    total_max_node_count  = var.livekit_max_node_count
     location_policy = "BALANCED"
   }
 
@@ -90,6 +98,13 @@ resource "google_container_node_pool" "linux_nodepool_2" {
     }
 
     labels = var.livekit_node_labels
+    # Node pool Resource labels
+    resource_labels = {
+      environment        = var.environment
+      component  = "nodepool"
+      workload       = var.livekit_resource_label_type
+      managed_by = "terraform"
+    }
 
     # Taint that requires pods to tolerate it
     taint {
@@ -119,8 +134,8 @@ resource "google_container_node_pool" "linux_nodepool_3" {
   initial_node_count = var.embedding_initial_node_count
 
   autoscaling {
-    min_node_count  = var.embedding_min_node_count
-    max_node_count  = var.embedding_max_node_count
+    total_min_node_count  = var.embedding_min_node_count
+    total_max_node_count  = var.embedding_max_node_count
     location_policy = "BALANCED"
   }
 
@@ -149,6 +164,13 @@ resource "google_container_node_pool" "linux_nodepool_3" {
     }
 
     labels = var.embedding_node_labels
+    # Node pool Resource labels
+    resource_labels = {
+      environment        = var.environment
+      component  = "nodepool"
+      workload       = var.embedding_resource_label_type
+      managed_by = "terraform"
+    }
 
     # Taint that requires pods to tolerate it
     taint {
