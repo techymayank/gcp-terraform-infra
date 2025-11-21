@@ -40,10 +40,10 @@ resource "google_container_node_pool" "linux_nodepool_1" {
     tags   = var.node_tags
     # Node pool Resource labels
     resource_labels = {
-      environment        = var.environment
-      component  = "nodepool"
-      workload       = var.node_resource_label_type
-      managed_by = "terraform"
+      environment = var.environment
+      component   = "nodepool"
+      workload    = var.node_resource_label_type
+      managed_by  = "terraform"
     }
 
   }
@@ -100,10 +100,10 @@ resource "google_container_node_pool" "linux_nodepool_2" {
     labels = var.livekit_node_labels
     # Node pool Resource labels
     resource_labels = {
-      environment        = var.environment
-      component  = "nodepool"
-      workload       = var.livekit_resource_label_type
-      managed_by = "terraform"
+      environment = var.environment
+      component   = "nodepool"
+      workload    = var.livekit_resource_label_type
+      managed_by  = "terraform"
     }
 
     # Taint that requires pods to tolerate it
@@ -166,10 +166,10 @@ resource "google_container_node_pool" "linux_nodepool_3" {
     labels = var.embedding_node_labels
     # Node pool Resource labels
     resource_labels = {
-      environment        = var.environment
-      component  = "nodepool"
-      workload       = var.embedding_resource_label_type
-      managed_by = "terraform"
+      environment = var.environment
+      component   = "nodepool"
+      workload    = var.embedding_resource_label_type
+      managed_by  = "terraform"
     }
 
     # Taint that requires pods to tolerate it

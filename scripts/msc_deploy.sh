@@ -6,7 +6,7 @@
 set -e  # Exit on any error
 
 # GitHub Organization Configuration
-GITHUB_ORG="test-pipelines"  # Change this to your GitHub organization
+GITHUB_ORG="ruh-ai"  # Change this to your GitHub organization
 
 # Colors for output
 RED='\033[0;31m'
@@ -68,7 +68,21 @@ check_github_auth() {
         exit 1
     fi
     
-    print_success "GitHub CLI is authenticated"
+    # Get the current authenticated account
+    local current_account=$(gh auth status 2>&1 | grep "Logged in to github.com as" | awk '{print $NF}' | tr -d '()')
+    
+    if [ -n "$current_account" ]; then
+        print_success "GitHub CLI is authenticated as: $current_account"
+        
+        # Set git config to use this account by default
+        git config --global credential.helper "!gh auth git-credential"
+        
+        # Set environment variables to prevent prompts
+        export GIT_TERMINAL_PROMPT=0
+        export GIT_ASKPASS=/bin/echo
+    else
+        print_success "GitHub CLI is authenticated"
+    fi
 }
 
 # Function to clone repository
@@ -77,7 +91,7 @@ clone_repository() {
     local repo_name="$2"
     local clone_dir="tmp/$repo_name"
     
-    print_info "Cloning repository: $repo_url"
+    print_info "Cloning repository: $repo_name"
     
     # Create tmp directory if it doesn't exist
     mkdir -p tmp
@@ -87,10 +101,28 @@ clone_repository() {
         rm -rf "$clone_dir"
     fi
     
-    # Clone the repository
-    git clone "$repo_url" "$clone_dir"
-    
-    print_success "Repository cloned successfully"
+    # Use gh repo clone directly to avoid account selection prompts
+    # This will use the currently authenticated GitHub CLI account
+    if gh repo clone "$GITHUB_ORG/$repo_name" "$clone_dir" -- --quiet 2>/dev/null; then
+        print_success "Repository cloned successfully"
+        return 0
+    else
+        # Fallback: try with GIT_ASKPASS set to avoid prompts
+        print_info "Trying alternative clone method..."
+        export GIT_ASKPASS=/bin/echo
+        export GIT_TERMINAL_PROMPT=0
+        if git clone "$repo_url" "$clone_dir" 2>/dev/null; then
+            print_success "Repository cloned successfully"
+            unset GIT_ASKPASS
+            unset GIT_TERMINAL_PROMPT
+            return 0
+        else
+            unset GIT_ASKPASS
+            unset GIT_TERMINAL_PROMPT
+            print_error "Failed to clone repository"
+            return 1
+        fi
+    fi
 }
 
 # Function to detect workflow type (CloudRun or GKE)
@@ -188,16 +220,21 @@ update_workflow_tags() {
     
     print_info "Checking workflow tags in: $workflow_file"
     
-    # Check if file contains older version tags that need updating (v1.0.0 or v1.1.0)
-    if grep -q "@workflow/v1\.[01]\.0" "$workflow_file"; then
-        # Update both v1.0.0 and v1.1.0 tags to v1.2.0
-        sed -i 's/@workflow\/v1\.0\.0/@workflow\/v1.2.0/g' "$workflow_file"
-        sed -i 's/@workflow\/v1\.1\.0/@workflow\/v1.2.0/g' "$workflow_file"
-        print_success "Updated workflow tags to @workflow/v1.2.0"
-        return 0  # Tags were updated
-    elif grep -q "@workflow/v1\.2\.0" "$workflow_file"; then
-        print_info "Workflow tags already at version v1.2.0 - no update needed"
-        return 1  # No update needed
+    # Check if file contains any workflow version tags
+    if grep -q "@workflow/v1\.[0-9]\.[0-9]" "$workflow_file"; then
+        # Check if all tags are already v1.3.0
+        local total_tags=$(grep -c "@workflow/v1\.[0-9]\.[0-9]" "$workflow_file")
+        local v13_tags=$(grep -c "@workflow/v1\.3\.0" "$workflow_file" 2>/dev/null || echo 0)
+        
+        if [ "$total_tags" -eq "$v13_tags" ]; then
+            print_info "All workflow tags already at version v1.3.0 - no update needed"
+            return 1  # No update needed
+        else
+            # Update all existing tags to v1.3.0
+            sed -i 's/@workflow\/v1\.[0-9]\.[0-9]/@workflow\/v1.3.0/g' "$workflow_file"
+            print_success "Updated all workflow tags to @workflow/v1.3.0"
+            return 0  # Tags were updated
+        fi
     else
         print_info "No workflow version tags found"
         return 1  # No update needed
@@ -211,7 +248,9 @@ create_github_env_vars() {
     local environment="$3"
     local vars_file="$4"
     
+    print_info "========================================="
     print_info "Creating GitHub environment variables for $environment environment"
+    print_info "========================================="
     
     # Read variables from file and create them
     while IFS='=' read -r key value; do
@@ -229,7 +268,9 @@ create_github_env_secrets() {
     local environment="$3"
     local secrets_file="$4"
     
+    print_info "========================================="
     print_info "Creating GitHub environment secrets for $environment environment"
+    print_info "========================================="
     
     # Debug: show file contents
     print_info "File contents for $secrets_file:"
@@ -252,23 +293,7 @@ create_github_env_secrets() {
     done < "$secrets_file"
 }
 
-# Function to add service account key as secret
-add_service_account_secret() {
-    local repo_owner="$1"
-    local repo_name="$2"
-    local environment="$3"
-    local service_account_file="$4"
-    
-    print_info "Adding SERVICE_ACCOUNT_KEY secret for $environment environment"
-    
-    if [ -f "$service_account_file" ]; then
-        # Read file content and pipe to gh secret set
-        cat "$service_account_file" | gh secret set "SERVICE_ACCOUNT_KEY" --env "$environment" --repo "$repo_owner/$repo_name"
-        print_success "SERVICE_ACCOUNT_KEY secret added for $environment"
-    else
-        print_warning "Service account file not found: $service_account_file"
-    fi
-}
+# Removed service account key logic as we have moved to OIDC
 
 # Function to create repository-wide secrets
 create_repo_secrets() {
@@ -316,6 +341,13 @@ add_deployment_specific_secrets() {
             print_warning "dev/dev_secrets.env not found"
         fi
         
+        if [ -f "qa/qa_secrets.env" ]; then
+            print_info "Processing ALL qa environment secrets for GKE deployment"
+            create_github_env_secrets "$repo_owner" "$repo_name" "qa" "qa/qa_secrets.env"
+        else
+            print_warning "qa/qa_secrets.env not found"
+        fi
+        
         if [ -f "main/main_secrets.env" ]; then
             print_info "Processing ALL main environment secrets for GKE deployment"
             create_github_env_secrets "$repo_owner" "$repo_name" "main" "main/main_secrets.env"
@@ -335,6 +367,17 @@ add_deployment_specific_secrets() {
             print_warning "dev/dev_secrets.env not found"
         fi
         
+        if [ -f "qa/qa_secrets.env" ]; then
+            print_info "Processing PROJECT_ID from qa environment secrets for CloudRun deployment"
+            local project_id=$(grep "^PROJECT_ID=" "qa/qa_secrets.env" | cut -d'=' -f2)
+            if [ -n "$project_id" ]; then
+                echo "$project_id" | gh secret set "PROJECT_ID" --env "qa" --repo "$repo_owner/$repo_name"
+                print_success "PROJECT_ID secret added to qa environment: $project_id"
+            fi
+        else
+            print_warning "qa/qa_secrets.env not found"
+        fi
+        
         if [ -f "main/main_secrets.env" ]; then
             print_info "Processing PROJECT_ID from main environment secrets for CloudRun deployment"
             local project_id=$(grep "^PROJECT_ID=" "main/main_secrets.env" | cut -d'=' -f2)
@@ -345,6 +388,90 @@ add_deployment_specific_secrets() {
         else
             print_warning "main/main_secrets.env not found"
         fi
+    fi
+}
+
+# Function to create helm/values.qa.yaml for GKE repositories
+create_helm_values_qa() {
+    local workflow_file="$1"
+    local workflow_type="$2"
+    
+    if [ "$workflow_type" = "gke" ]; then
+        print_info "Creating helm/values.qa.yaml for GKE repository"
+        
+        # Check if helm directory exists
+        if [ -d "helm" ]; then
+            # Check if values.dev.yaml exists
+            if [ -f "helm/values.dev.yaml" ]; then
+                # Copy values.dev.yaml to values.qa.yaml
+                cp "helm/values.dev.yaml" "helm/values.qa.yaml"
+                print_success "Created helm/values.qa.yaml from values.dev.yaml"
+                return 0
+            else
+                print_warning "helm/values.dev.yaml not found"
+                return 1
+            fi
+        else
+            print_warning "helm directory not found"
+            return 1
+        fi
+    fi
+    
+    return 0
+}
+
+# Function to create and push QA branch from dev
+create_qa_branch() {
+    local clone_dir="$1"
+    local repo_owner="$2"
+    local repo_name="$3"
+    
+    print_info "Creating QA branch from updated dev branch"
+    
+    # Store current directory
+    local current_dir=$(pwd)
+    
+    # Set environment variables to prevent prompts
+    export GIT_TERMINAL_PROMPT=0
+    export GIT_ASKPASS=/bin/echo
+    
+    # Check if we need to change directory
+    if [ "$current_dir" != "$clone_dir" ]; then
+        # Change to cloned repo directory
+        cd "$clone_dir" 2>/dev/null || {
+            print_error "Failed to change to directory: $clone_dir"
+            return 1
+        }
+    fi
+    
+    # Configure git to use gh for this repository
+    git config credential.helper "!gh auth git-credential"
+    
+    # Pull latest dev changes (after PR merge)
+    git checkout dev 2>/dev/null
+    GIT_TERMINAL_PROMPT=0 git pull origin dev 2>/dev/null
+    
+    # Check if qa branch already exists remotely
+    if git ls-remote --heads origin qa | grep -q qa; then
+        print_info "QA branch already exists remotely, checking out and updating"
+        git checkout qa 2>/dev/null || git checkout -b qa origin/qa 2>/dev/null
+        git merge dev --no-edit 2>/dev/null
+        GIT_TERMINAL_PROMPT=0 git push origin qa 2>/dev/null
+    else
+        print_info "Creating new QA branch from dev"
+        git checkout -b qa 2>/dev/null
+        
+        # Push qa branch to remote with --set-upstream
+        if GIT_TERMINAL_PROMPT=0 git push --set-upstream origin qa 2>/dev/null; then
+            print_success "QA branch created and pushed successfully"
+        else
+            print_warning "Failed to push QA branch"
+        fi
+    fi
+    
+    # Return to original directory if we changed
+    if [ "$current_dir" != "$clone_dir" ]; then
+        cd "$current_dir" > /dev/null
     fi
 }
 
@@ -411,13 +538,56 @@ process_workflows() {
             EXTRACTED_VARS_FILE=$(extract_gke_vars "$main_workflow")
         fi
         
-        # Store whether tags need updating for later PR creation
+        # Store whether tags, OIDC config, or with blocks need updating for later PR creation (but don't modify yet)
         DEV_TAGS_UPDATED=false
-        if update_workflow_tags "$main_workflow"; then
-            DEV_TAGS_UPDATED=true
-            print_info "Dev workflow tags updated - will create PR after environment setup"
+        
+        # Check if any workflow tags exist that are not v1.3.0
+        local needs_tag_update=false
+        if grep -q "@workflow/v1\.[0-9]\.[0-9]" "$main_workflow"; then
+            # Check if all tags are already v1.3.0
+            local non_v13_tags=$(grep -c "@workflow/v1\.[0-2]\.[0-9]" "$main_workflow" 2>/dev/null || echo "0")
+            local v14_plus_tags=$(grep -c "@workflow/v1\.[4-9]\.[0-9]" "$main_workflow" 2>/dev/null || echo "0")
+            # Ensure we have clean integer values
+            non_v13_tags=$(echo "$non_v13_tags" | tr -d '\n\r ')
+            v14_plus_tags=$(echo "$v14_plus_tags" | tr -d '\n\r ')
+            if [ "$non_v13_tags" -gt "0" ] || [ "$v14_plus_tags" -gt "0" ]; then
+                needs_tag_update=true
+                print_info "Dev workflow has tags that need updating to v1.3.0"
+            else
+                print_info "All workflow tags already at version v1.3.0 on dev branch"
+            fi
         else
-            print_info "Workflow tags already up to date on dev branch"
+            print_info "No workflow version tags found on dev branch"
+        fi
+        
+        # Check if OIDC permissions are missing
+        local needs_oidc_update=false
+        if ! grep -A2 "build:" "$main_workflow" | grep -q "permissions:" || \
+           ! grep -A2 "deploy:" "$main_workflow" | grep -q "permissions:"; then
+            needs_oidc_update=true
+            print_info "Dev workflow needs OIDC permissions added"
+        else
+            print_info "OIDC permissions already present on dev branch"
+        fi
+        
+        # Check if with blocks exist with actual variables OR if our comment lines are missing
+        local needs_with_removal=false
+        if grep -q "^    with:" "$main_workflow" && grep -q "^      [a-z]" "$main_workflow"; then
+            # Has actual with blocks with variables that need to be removed
+            needs_with_removal=true
+            print_info "Dev workflow has 'with' blocks with variables that need to be replaced with comments"
+        elif ! grep -q "# with: # Variables:" "$main_workflow"; then
+            # Doesn't have our comment lines yet
+            needs_with_removal=true
+            print_info "Dev workflow needs variable comment lines added"
+        else
+            print_info "'with' blocks already replaced with comment lines on dev branch"
+        fi
+        
+        # Set flag if any update is needed
+        if [ "$needs_tag_update" = "true" ] || [ "$needs_oidc_update" = "true" ] || [ "$needs_with_removal" = "true" ]; then
+            DEV_TAGS_UPDATED=true
+            print_info "Dev workflow needs updates - will create PR after environment setup"
         fi
         
         # Now check if main branch exists and has workflow
@@ -431,13 +601,56 @@ process_workflows() {
                 [ -f "$workflows_dir/main.yaml" ] && main_workflow_file="$workflows_dir/main.yaml"
                 [ -f "$workflows_dir/main.yml" ] && main_workflow_file="$workflows_dir/main.yml"
                 
-                # Store whether main tags need updating for later PR creation
+                # Store whether main tags, OIDC config, or with blocks need updating for later PR creation (but don't modify yet)
                 MAIN_TAGS_UPDATED=false
-                if update_workflow_tags "$main_workflow_file"; then
-                    MAIN_TAGS_UPDATED=true
-                    print_info "Main workflow tags updated - will create PR after environment setup"
+                
+                # Check if any workflow tags exist that are not v1.3.0
+                local needs_tag_update=false
+                if grep -q "@workflow/v1\.[0-9]\.[0-9]" "$main_workflow_file"; then
+                    # Check if all tags are already v1.3.0
+                    local non_v13_tags=$(grep -c "@workflow/v1\.[0-2]\.[0-9]" "$main_workflow_file" 2>/dev/null || echo "0")
+                    local v14_plus_tags=$(grep -c "@workflow/v1\.[4-9]\.[0-9]" "$main_workflow_file" 2>/dev/null || echo "0")
+                    # Ensure we have clean integer values
+                    non_v13_tags=$(echo "$non_v13_tags" | tr -d '\n\r ')
+                    v14_plus_tags=$(echo "$v14_plus_tags" | tr -d '\n\r ')
+                    if [ "$non_v13_tags" -gt "0" ] || [ "$v14_plus_tags" -gt "0" ]; then
+                        needs_tag_update=true
+                        print_info "Main workflow has tags that need updating to v1.3.0"
+                    else
+                        print_info "All workflow tags already at version v1.3.0 on main branch"
+                    fi
                 else
-                    print_info "Workflow tags already up to date on main branch"
+                    print_info "No workflow version tags found on main branch"
+                fi
+                
+                # Check if OIDC permissions are missing
+                local needs_oidc_update=false
+                if ! grep -A2 "build:" "$main_workflow_file" | grep -q "permissions:" || \
+                   ! grep -A2 "deploy:" "$main_workflow_file" | grep -q "permissions:"; then
+                    needs_oidc_update=true
+                    print_info "Main workflow needs OIDC permissions added"
+                else
+                    print_info "OIDC permissions already present on main branch"
+                fi
+                
+                # Check if with blocks exist with actual variables OR if our comment lines are missing
+                local needs_with_removal=false
+                if grep -q "^    with:" "$main_workflow_file" && grep -q "^      [a-z]" "$main_workflow_file"; then
+                    # Has actual with blocks with variables that need to be removed
+                    needs_with_removal=true
+                    print_info "Main workflow has 'with' blocks with variables that need to be replaced with comments"
+                elif ! grep -q "# with: # Variables:" "$main_workflow_file"; then
+                    # Doesn't have our comment lines yet
+                    needs_with_removal=true
+                    print_info "Main workflow needs variable comment lines added"
+                else
+                    print_info "'with' blocks already replaced with comment lines on main branch"
+                fi
+                
+                # Set flag if any update is needed
+                if [ "$needs_tag_update" = "true" ] || [ "$needs_oidc_update" = "true" ] || [ "$needs_with_removal" = "true" ]; then
+                    MAIN_TAGS_UPDATED=true
+                    print_info "Main workflow needs updates - will create PR after environment setup"
                 fi
             else
                 print_info "Main branch doesn't have a workflow file"
@@ -467,6 +680,7 @@ setup_environment_secrets() {
     
     # Create environments if they don't exist
     gh api --method PUT "repos/$repo_owner/$repo_name/environments/dev" || true
+    gh api --method PUT "repos/$repo_owner/$repo_name/environments/qa" || true
     gh api --method PUT "repos/$repo_owner/$repo_name/environments/main" || true
     
     # Add repository-wide secrets from repo_secrets.env
@@ -474,9 +688,7 @@ setup_environment_secrets() {
         create_repo_secrets "$repo_owner" "$repo_name" "repo_secrets.env"
     fi
     
-    # Add service account keys to respective environments
-    add_service_account_secret "$repo_owner" "$repo_name" "dev" "dev/dev_service_account_key.json"
-    add_service_account_secret "$repo_owner" "$repo_name" "main" "main/main_service_account_key.json"
+    # Removed service account keys setup as we have moved to OIDC
     
     # Note: We don't add variables from local files anymore
     # Variables are extracted fresh for each repository
@@ -496,6 +708,8 @@ is_repo_excluded() {
         "livekit-backend"
         "mcp-server-deployment"
         "workflow-node-service"
+        "database-synchronization"
+        "ruh-fe"
     )
     
     for excluded in "${excluded_repos[@]}"; do
@@ -654,6 +868,7 @@ process_single_repository() {
         
         # Create environments if they don't exist
         gh api --method PUT "repos/$repo_owner/$repo_name/environments/dev" || true
+        gh api --method PUT "repos/$repo_owner/$repo_name/environments/qa" || true
         gh api --method PUT "repos/$repo_owner/$repo_name/environments/main" || true
         
         # Add repository-wide secrets from repo_secrets.env
@@ -661,9 +876,7 @@ process_single_repository() {
             create_repo_secrets "$repo_owner" "$repo_name" "repo_secrets.env"
         fi
         
-        # Add service account keys to respective environments
-        add_service_account_secret "$repo_owner" "$repo_name" "dev" "dev/dev_service_account_key.json"
-        add_service_account_secret "$repo_owner" "$repo_name" "main" "main/main_service_account_key.json"
+        # Removed service account keys setup as we have moved to OIDC
         
         # Add deployment-specific environment secrets
         if [ -n "$DETECTED_WORKFLOW_TYPE" ]; then
@@ -679,6 +892,7 @@ process_single_repository() {
         if [ "$DETECTED_WORKFLOW_TYPE" = "gke" ]; then
             # For GKE, create environment-specific variable files and add them
             local dev_vars_file="/tmp/temp_dev_vars_$$.txt"
+            local qa_vars_file="/tmp/temp_qa_vars_$$.txt"
             local main_vars_file="/tmp/temp_main_vars_$$.txt"
             
             # Create dev-specific variables (replace GitHub context variables)
@@ -687,6 +901,28 @@ process_single_repository() {
                 "$EXTRACTED_VARS_FILE" > "$dev_vars_file"
             create_github_env_vars "$repo_owner" "$repo_name" "dev" "$dev_vars_file"
             
+            # Create qa-specific variables
+            # For GKE: change namespace to end with -qa and values_file to values.qa.yaml
+            sed -e 's/\${{ github\.ref_name }}/qa/g' \
+                -e 's/\${{ github\.event\.repository\.name }}/'$repo_name'/g' \
+                "$EXTRACTED_VARS_FILE" | \
+            awk -F= '
+                /^NAMESPACE=/ {
+                    # Replace -dev or -main suffix with -qa
+                    gsub(/-dev$/, "-qa", $2)
+                    gsub(/-main$/, "-qa", $2)
+                    print $1 "=" $2
+                    next
+                }
+                /^VALUES_FILE=/ {
+                    # Always use values.qa.yaml for QA
+                    print $1 "=values.qa.yaml"
+                    next
+                }
+                { print }
+            ' > "$qa_vars_file"
+            create_github_env_vars "$repo_owner" "$repo_name" "qa" "$qa_vars_file"
+            
             # Create main-specific variables (replace GitHub context variables)
             sed -e 's/\${{ github\.ref_name }}/main/g' \
                 -e 's/\${{ github\.event\.repository\.name }}/'$repo_name'/g' \
@@ -694,10 +930,11 @@ process_single_repository() {
             create_github_env_vars "$repo_owner" "$repo_name" "main" "$main_vars_file"
             
             # Clean up temp files
-            rm -f "$dev_vars_file" "$main_vars_file"
+            rm -f "$dev_vars_file" "$qa_vars_file" "$main_vars_file"
         else
-            # For CloudRun, create variables for both dev and main environments
+            # For CloudRun, create variables for dev, qa and main environments
             local dev_vars_file="/tmp/temp_dev_vars_$$.txt"
+            local qa_vars_file="/tmp/temp_qa_vars_$$.txt"
             local main_vars_file="/tmp/temp_main_vars_$$.txt"
             
             # Create dev-specific variables (replace GitHub context variables)
@@ -706,6 +943,27 @@ process_single_repository() {
                 "$EXTRACTED_VARS_FILE" > "$dev_vars_file"
             create_github_env_vars "$repo_owner" "$repo_name" "dev" "$dev_vars_file"
             
+            # Create qa-specific variables
+            # For CloudRun: change deploy_name to reponame-qa
+            sed -e 's/\${{ github\.ref_name }}/qa/g' \
+                -e 's/\${{ github\.event\.repository\.name }}/'$repo_name'/g' \
+                "$EXTRACTED_VARS_FILE" | \
+            awk -F= '
+                /^DEPLOY_NAME=/ {
+                    # Ensure deploy_name ends with -qa
+                    gsub(/-dev$/, "-qa", $2)
+                    gsub(/-main$/, "-qa", $2)
+                    # If no suffix, add -qa
+                    if ($2 !~ /-qa$/) {
+                        $2 = $2 "-qa"
+                    }
+                    print $1 "=" $2
+                    next
+                }
+                { print }
+            ' > "$qa_vars_file"
+            create_github_env_vars "$repo_owner" "$repo_name" "qa" "$qa_vars_file"
+            
             # Create main-specific variables (replace GitHub context variables)
             sed -e 's/\${{ github\.ref_name }}/main/g' \
                 -e 's/\${{ github\.event\.repository\.name }}/'$repo_name'/g' \
@@ -713,7 +971,7 @@ process_single_repository() {
             create_github_env_vars "$repo_owner" "$repo_name" "main" "$main_vars_file"
             
             # Clean up temp files
-            rm -f "$dev_vars_file" "$main_vars_file"
+            rm -f "$dev_vars_file" "$qa_vars_file" "$main_vars_file"
         fi
         
         # Return to original directory
@@ -737,28 +995,160 @@ process_single_repository() {
             print_info "Creating feature branch: $dev_branch_name from dev"
             git checkout -b "$dev_branch_name" 2>/dev/null
             
+            # Now actually update the workflow tags
+            local workflow_file=".github/workflows/main.yaml"
+            [ ! -f "$workflow_file" ] && workflow_file=".github/workflows/main.yml"
+            
+            if [ -f "$workflow_file" ]; then
+                # Update all workflow tags to v1.3.0 (handles both v1.x.0 and v1.x.x patterns)
+                sed -i 's/@workflow\/v1\.[0-9]\.[0-9]/@workflow\/v1.3.0/g' "$workflow_file"
+                
+                # Add qa branch to the branches list if not already present
+                if ! grep -q "\- qa" "$workflow_file"; then
+                    # Add qa branch after dev in the branches list
+                    sed -i '/branches:/,/^[^ ]/ {
+                        /- dev$/a\      - qa
+                    }' "$workflow_file"
+                    print_success "Added qa branch to workflow triggers"
+                fi
+                
+                # For GKE repositories, create helm/values.qa.yaml
+                if [ "$DETECTED_WORKFLOW_TYPE" = "gke" ]; then
+                    create_helm_values_qa "$workflow_file" "$DETECTED_WORKFLOW_TYPE"
+                    # Stage the new helm file if it was created
+                    if [ -f "helm/values.qa.yaml" ]; then
+                        git add helm/values.qa.yaml
+                    fi
+                fi
+                
+                # Add OIDC permissions to build job if not already present
+                if ! grep -q "permissions:" "$workflow_file" || ! grep -A2 "build:" "$workflow_file" | grep -q "permissions:"; then
+                    # Add permissions after the build job declaration
+                    sed -i '/^  build:$/a\    permissions:\n      contents: read\n      id-token: write  # Required for OIDC' "$workflow_file"
+                    print_success "Added OIDC permissions to build job"
+                fi
+                
+                # Add OIDC permissions to deploy job if not already present
+                if ! grep -A2 "deploy:" "$workflow_file" | grep -q "permissions:"; then
+                    # Add permissions after the deploy job declaration
+                    sed -i '/^  deploy:$/a\    permissions:\n      contents: read\n      id-token: write  # Required for OIDC' "$workflow_file"
+                    print_success "Added OIDC permissions to deploy job"
+                fi
+                
+                # Remove "with" blocks and replace with comments based on workflow type
+                if [ "$DETECTED_WORKFLOW_TYPE" = "cloudrun" ]; then
+                    # For CloudRun workflows - use awk for reliable processing
+                    awk '
+                    BEGIN { in_build = 0; in_deploy = 0; in_with = 0; skip_lines = 0 }
+                    
+                    /^  build:/ { in_build = 1; in_deploy = 0; print; next }
+                    /^  deploy:/ { in_build = 0; in_deploy = 1; print; next }
+                    /^  [a-z]+:/ && !/^  (build|deploy):/ { in_build = 0; in_deploy = 0; in_with = 0; print; next }
+                    
+                    /^    with:/ {
+                        if (in_build) {
+                            print
+                            print "      cloudrun: true"
+                            print "    # with: # Variables: gcp_repository, gcp_artifact_registry_host, slack_channel"
+                            in_with = 1
+                            skip_lines = 1
+                            next
+                        } else if (in_deploy) {
+                            print "    # with: # Variables: deploy_name, region, port, memory, cpu, min_instances, slack_channel"
+                            in_with = 1
+                            skip_lines = 1
+                            next
+                        }
+                    }
+                    
+                    /^    [a-z]/ && !/^      / {
+                        if (skip_lines) {
+                            skip_lines = 0
+                            in_with = 0
+                        }
+                    }
+                    
+                    {
+                        if (!skip_lines) print
+                        else if (/^      /) next
+                        else { skip_lines = 0; in_with = 0; print }
+                    }
+                    ' "$workflow_file" > "${workflow_file}.tmp" && mv "${workflow_file}.tmp" "$workflow_file"
+                    
+                    print_success "Preserved cloudrun: true and removed other CloudRun variables"
+                    
+                elif [ "$DETECTED_WORKFLOW_TYPE" = "gke" ]; then
+                    # For GKE workflows
+                    # Replace build job's with block
+                    sed -i '/^  build:$/,/^  [a-z]/ {
+                        /^    with:/,/^    [a-z]/ {
+                            /^    with:/c\    # with: # Variables: gcp_repository, gcp_artifact_registry_host, slack_channel
+                            /^      /d
+                        }
+                    }' "$workflow_file"
+                    
+                    # Replace deploy job's with block
+                    sed -i '/^  deploy:$/,/^[a-z]/ {
+                        /^    with:/,/^    [a-z]/ {
+                            /^    with:/c\    # with: # Variables: namespace, values_file, chart_oci_path, chart_version, gcp_artifact_registry_host, slack_channel
+                            /^      /d
+                        }
+                    }' "$workflow_file"
+                    print_success "Replaced 'with' blocks with GKE variable comments"
+                fi
+                
+                print_success "Updated all workflow tags to v1.3.0, added OIDC permissions, and replaced with blocks in $workflow_file"
+            fi
+            
+            # Configure git to use gh for this repository
+            git config credential.helper "!gh auth git-credential"
+            
             # Stage and commit changes
             git add .github/workflows/
-            local dev_commit_message="Update workflow tags to v1.2.0 on dev branch
+            local dev_commit_message="Update workflow to v1.3.0 with OIDC, QA branch, and environment variables on dev branch
 
-- Updated workflow tags to @workflow/v1.2.0 (from v1.0.0 or v1.1.0)
-- GitHub environments are configured with all secrets and variables
-- Pipeline is ready to work after merge"
+- Updated workflow tags to @workflow/v1.3.0 (from earlier versions)
+- Added qa branch to workflow triggers
+- Added OIDC permissions (id-token: write) to build and deploy jobs
+- Replaced 'with' blocks with comments listing required environment variables
+- GitHub environments are configured with all secrets and variables (dev, qa, main)
+- Pipeline is ready to work after merge with OIDC authentication"
+            
+            # Add note about helm/values.qa.yaml for GKE
+            if [ "$DETECTED_WORKFLOW_TYPE" = "gke" ] && [ -f "helm/values.qa.yaml" ]; then
+                dev_commit_message="$dev_commit_message
+- Created helm/values.qa.yaml for QA environment"
+            fi
             
             if git commit -m "$dev_commit_message" 2>/dev/null; then
                 print_success "Committed changes on branch: $dev_branch_name"
                 
-                # Push the branch
-                git push -u origin "$dev_branch_name" 2>/dev/null
+                # Push the branch with authentication
+                GIT_TERMINAL_PROMPT=0 git push -u origin "$dev_branch_name" 2>/dev/null
                 
                 # Create PR
-                local dev_pr_title="Update workflow tags to v1.2.0 on dev branch"
+                local dev_pr_title="Update workflow to v1.3.0 with OIDC, QA branch, and environment variables on dev branch"
                 local dev_pr_body="## Changes Made
 
-- ✅ Updated workflow tags to \`@workflow/v1.2.0\` (from v1.0.0 or v1.1.0)
+- ✅ Updated workflow tags to \`@workflow/v1.3.0\` (from earlier versions)
+- ✅ Added \`qa\` branch to workflow triggers
+- ✅ Added OIDC permissions to build and deploy jobs:
+  - \`contents: read\`
+  - \`id-token: write\` (Required for OIDC authentication)
+- ✅ Replaced 'with' blocks with comments listing required environment variables
+  - Variables are now configured in GitHub environments (dev/qa/main)
 - ✅ Target branch: \`dev\`
-- ✅ GitHub environment variables and secrets are already configured
-- ✅ Pipeline will work correctly after merge
+- ✅ GitHub environment variables and secrets are already configured for all environments
+- ✅ Pipeline will work correctly after merge with OIDC authentication
+- ✅ QA branch will be created automatically after merge"
+                
+                # Add note about helm/values.qa.yaml for GKE
+                if [ "$DETECTED_WORKFLOW_TYPE" = "gke" ] && [ -f "helm/values.qa.yaml" ]; then
+                    dev_pr_body="$dev_pr_body
+- ✅ Created \`helm/values.qa.yaml\` for QA environment"
+                fi
+                
+                dev_pr_body="$dev_pr_body
 
 ## Workflow Type
 - Type: $DETECTED_WORKFLOW_TYPE
@@ -773,11 +1163,28 @@ All environment variables and secrets have been configured before creating this 
                     print_info "Auto-merging pull request to dev..."
                     if gh pr merge --merge --delete-branch 2>/dev/null; then
                         print_success "Pull request merged to dev successfully!"
+                        
+                        # Create and push QA branch from updated dev
+                        print_info "Creating QA branch from merged dev branch"
+                        # We're already in the clone_dir, so just pass current directory
+                        create_qa_branch "$(pwd)" "$repo_owner" "$repo_name"
                     else
                         print_warning "Failed to auto-merge PR to dev. Please merge manually."
                     fi
                 else
                     print_warning "Failed to create PR for dev branch"
+                fi
+            fi
+        else
+            # Even if no dev PR is needed, we should still create QA branch if it doesn't exist
+            if [ "$DETECTED_WORKFLOW_TYPE" = "gke" ] || [ "$DETECTED_WORKFLOW_TYPE" = "cloudrun" ]; then
+                print_info "No dev PR needed, but checking if QA branch needs to be created"
+                # We're already in clone_dir from line 909, just check if qa branch exists
+                if ! git ls-remote --heads origin qa | grep -q qa; then
+                    print_info "QA branch doesn't exist, creating it from dev"
+                    create_qa_branch "$(pwd)" "$repo_owner" "$repo_name"
+                else
+                    print_info "QA branch already exists"
                 fi
             fi
         fi
@@ -792,28 +1199,159 @@ All environment variables and secrets have been configured before creating this 
             print_info "Creating feature branch: $main_branch_name from main"
             git checkout -b "$main_branch_name" 2>/dev/null
             
+            # Now actually update the workflow tags
+            local workflow_file=".github/workflows/main.yaml"
+            [ ! -f "$workflow_file" ] && workflow_file=".github/workflows/main.yml"
+            
+            if [ -f "$workflow_file" ]; then
+                # Update all workflow tags to v1.3.0 (handles both v1.x.0 and v1.x.x patterns)
+                sed -i 's/@workflow\/v1\.[0-9]\.[0-9]/@workflow\/v1.3.0/g' "$workflow_file"
+                
+                # Add qa branch to the branches list if not already present
+                if ! grep -q "\- qa" "$workflow_file"; then
+                    # Add qa branch after dev in the branches list
+                    sed -i '/branches:/,/^[^ ]/ {
+                        /- dev$/a\      - qa
+                    }' "$workflow_file"
+                    print_success "Added qa branch to workflow triggers"
+                fi
+                
+                # For GKE repositories, create helm/values.qa.yaml
+                if [ "$DETECTED_WORKFLOW_TYPE" = "gke" ]; then
+                    create_helm_values_qa "$workflow_file" "$DETECTED_WORKFLOW_TYPE"
+                    # Stage the new helm file if it was created
+                    if [ -f "helm/values.qa.yaml" ]; then
+                        git add helm/values.qa.yaml
+                    fi
+                fi
+                
+                # Add OIDC permissions to build job if not already present
+                if ! grep -q "permissions:" "$workflow_file" || ! grep -A2 "build:" "$workflow_file" | grep -q "permissions:"; then
+                    # Add permissions after the build job declaration
+                    sed -i '/^  build:$/a\    permissions:\n      contents: read\n      id-token: write  # Required for OIDC' "$workflow_file"
+                    print_success "Added OIDC permissions to build job"
+                fi
+                
+                # Add OIDC permissions to deploy job if not already present
+                if ! grep -A2 "deploy:" "$workflow_file" | grep -q "permissions:"; then
+                    # Add permissions after the deploy job declaration
+                    sed -i '/^  deploy:$/a\    permissions:\n      contents: read\n      id-token: write  # Required for OIDC' "$workflow_file"
+                    print_success "Added OIDC permissions to deploy job"
+                fi
+                
+                # Remove "with" blocks and replace with comments based on workflow type
+                if [ "$DETECTED_WORKFLOW_TYPE" = "cloudrun" ]; then
+                    # For CloudRun workflows - use awk for reliable processing
+                    awk '
+                    BEGIN { in_build = 0; in_deploy = 0; in_with = 0; skip_lines = 0 }
+                    
+                    /^  build:/ { in_build = 1; in_deploy = 0; print; next }
+                    /^  deploy:/ { in_build = 0; in_deploy = 1; print; next }
+                    /^  [a-z]+:/ && !/^  (build|deploy):/ { in_build = 0; in_deploy = 0; in_with = 0; print; next }
+                    
+                    /^    with:/ {
+                        if (in_build) {
+                            print
+                            print "      cloudrun: true"
+                            print "    # with: # Variables: gcp_repository, gcp_artifact_registry_host, slack_channel"
+                            in_with = 1
+                            skip_lines = 1
+                            next
+                        } else if (in_deploy) {
+                            print "    # with: # Variables: deploy_name, region, port, memory, cpu, min_instances, slack_channel"
+                            in_with = 1
+                            skip_lines = 1
+                            next
+                        }
+                    }
+                    
+                    /^    [a-z]/ && !/^      / {
+                        if (skip_lines) {
+                            skip_lines = 0
+                            in_with = 0
+                        }
+                    }
+                    
+                    {
+                        if (!skip_lines) print
+                        else if (/^      /) next
+                        else { skip_lines = 0; in_with = 0; print }
+                    }
+                    ' "$workflow_file" > "${workflow_file}.tmp" && mv "${workflow_file}.tmp" "$workflow_file"
+                    
+                    print_success "Preserved cloudrun: true and removed other CloudRun variables"
+                    
+                elif [ "$DETECTED_WORKFLOW_TYPE" = "gke" ]; then
+                    # For GKE workflows
+                    # Replace build job's with block
+                    sed -i '/^  build:$/,/^  [a-z]/ {
+                        /^    with:/,/^    [a-z]/ {
+                            /^    with:/c\    # with: # Variables: gcp_repository, gcp_artifact_registry_host, slack_channel
+                            /^      /d
+                        }
+                    }' "$workflow_file"
+                    
+                    # Replace deploy job's with block
+                    sed -i '/^  deploy:$/,/^[a-z]/ {
+                        /^    with:/,/^    [a-z]/ {
+                            /^    with:/c\    # with: # Variables: namespace, values_file, chart_oci_path, chart_version, gcp_artifact_registry_host, slack_channel
+                            /^      /d
+                        }
+                    }' "$workflow_file"
+                    print_success "Replaced 'with' blocks with GKE variable comments"
+                fi
+                
+                print_success "Updated all workflow tags to v1.3.0, added OIDC permissions, and replaced with blocks in $workflow_file"
+            fi
+            
+            # Configure git to use gh for this repository
+            git config credential.helper "!gh auth git-credential"
+            
             # Stage and commit changes
             git add .github/workflows/
-            local main_commit_message="Update workflow tags to v1.2.0 on main branch
+            local main_commit_message="Update workflow to v1.3.0 with OIDC, QA branch, and environment variables on main branch
 
-- Updated workflow tags to @workflow/v1.2.0 (from v1.0.0 or v1.1.0)
-- GitHub environments are configured with all secrets and variables
-- Pipeline is ready to work after merge"
+- Updated workflow tags to @workflow/v1.3.0 (from earlier versions)
+- Added qa branch to workflow triggers
+- Added OIDC permissions (id-token: write) to build and deploy jobs
+- Replaced 'with' blocks with comments listing required environment variables
+- GitHub environments are configured with all secrets and variables (dev, qa, main)
+- Pipeline is ready to work after merge with OIDC authentication"
+            
+            # Add note about helm/values.qa.yaml for GKE
+            if [ "$DETECTED_WORKFLOW_TYPE" = "gke" ] && [ -f "helm/values.qa.yaml" ]; then
+                main_commit_message="$main_commit_message
+- Created helm/values.qa.yaml for QA environment"
+            fi
             
             if git commit -m "$main_commit_message" 2>/dev/null; then
                 print_success "Committed changes on main branch: $main_branch_name"
                 
-                # Push the branch
-                git push -u origin "$main_branch_name" 2>/dev/null
+                # Push the branch with authentication
+                GIT_TERMINAL_PROMPT=0 git push -u origin "$main_branch_name" 2>/dev/null
                 
                 # Create PR for main
-                local main_pr_title="Update workflow tags to v1.2.0 on main branch"
+                local main_pr_title="Update workflow to v1.3.0 with OIDC, QA branch, and environment variables on main branch"
                 local main_pr_body="## Changes Made
 
-- ✅ Updated workflow tags to \`@workflow/v1.2.0\` (from v1.0.0 or v1.1.0)
+- ✅ Updated workflow tags to \`@workflow/v1.3.0\` (from earlier versions)
+- ✅ Added \`qa\` branch to workflow triggers
+- ✅ Added OIDC permissions to build and deploy jobs:
+  - \`contents: read\`
+  - \`id-token: write\` (Required for OIDC authentication)
+- ✅ Replaced 'with' blocks with comments listing required environment variables
+  - Variables are now configured in GitHub environments (dev/qa/main)
 - ✅ Target branch: \`main\`
-- ✅ GitHub environment variables and secrets are already configured
-- ✅ Pipeline will work correctly after merge
+- ✅ GitHub environment variables and secrets are already configured for all environments
+- ✅ Pipeline will work correctly after merge with OIDC authentication"
+                
+                # Add note about helm/values.qa.yaml for GKE
+                if [ "$DETECTED_WORKFLOW_TYPE" = "gke" ] && [ -f "helm/values.qa.yaml" ]; then
+                    main_pr_body="$main_pr_body
+- ✅ Created \`helm/values.qa.yaml\` for QA environment"
+                fi
+                
+                main_pr_body="$main_pr_body
 
 ## ✅ Safe to Merge
 All environment variables and secrets have been configured before creating this PR."
@@ -926,6 +1464,11 @@ main() {
     
     # Store original directory
     ORIGINAL_DIR=$(pwd)
+    
+    # Set environment variables to prevent git prompts
+    export GIT_TERMINAL_PROMPT=0
+    export GIT_ASKPASS=/bin/echo
+    export GH_HOST=github.com
     
     # Check dependencies and authentication first
     check_dependencies
