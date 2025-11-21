@@ -66,6 +66,12 @@ variable "node_labels" {
   default     = {}
 }
 
+variable "node_resource_label_type" {
+  description = "Type label for the general node pool resource labels"
+  type        = string
+  default     = "general"
+}
+
 variable "node_tags" {
   description = "Network tags to apply to nodes"
   type        = list(string)
@@ -119,6 +125,12 @@ variable "livekit_node_labels" {
   description = "Labels to apply to livekit nodes"
   type        = map(string)
   default     = { dedicated = "livekit" }
+}
+
+variable "livekit_resource_label_type" {
+  description = "Type label for the livekit node pool resource labels"
+  type        = string
+  default     = "livekit"
 }
 
 variable "livekit_node_tags" {
@@ -593,6 +605,12 @@ variable "embedding_node_labels" {
   default     = {}
 }
 
+variable "embedding_resource_label_type" {
+  description = "Type label for the embedding node pool resource labels"
+  type        = string
+  default     = "embedding"
+}
+
 variable "embedding_node_tags" {
   description = "Tags for the embedding node pool"
   type        = list(string)
@@ -666,4 +684,54 @@ variable "cors_max_age_seconds" {
   description = "The maximum age for CORS preflight requests"
   type        = number
   default     = 3600
+}
+
+# OIDC Configuration for GitHub Actions
+variable "github_org" {
+  description = "GitHub organization name for OIDC authentication"
+  type        = string
+}
+
+# Optional OIDC Configuration (most have sensible defaults in the module)
+variable "oidc_pool_id" {
+  description = "The ID for the Workload Identity Pool"
+  type        = string
+  default     = "github-pool"
+}
+
+variable "oidc_provider_id" {
+  description = "The ID for the OIDC provider"
+  type        = string
+  default     = "github-provider"
+}
+
+variable "oidc_service_account_id" {
+  description = "The ID for the GitHub Actions service account"
+  type        = string
+  default     = "github-actions-sa"
+}
+
+variable "oidc_service_account_roles" {
+  description = "List of IAM roles to grant to the GitHub Actions service account"
+  type        = list(string)
+  default = [
+    "roles/container.developer",
+    "roles/artifactregistry.writer",
+    "roles/iam.workloadIdentityUser",
+    "roles/run.admin",
+    "roles/secretmanager.secretAccessor"
+  ]
+}
+
+# Advanced OIDC Configuration (optional)
+variable "oidc_environment_service_accounts" {
+  description = "Map of environment-specific service accounts"
+  type = map(object({
+    account_id       = string
+    display_name     = string
+    description      = string
+    roles            = list(string)
+    allowed_branches = list(string)
+  }))
+  default = {}
 }

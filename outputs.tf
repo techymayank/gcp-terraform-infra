@@ -72,3 +72,24 @@ output "project_name" {
 #   description = "The private IP address of the Redis instance"
 #   value       = module.redis.redis_instance_private_ip
 # }
+
+# OIDC Outputs for GitHub Actions
+output "workload_identity_provider" {
+  description = "The full workload identity provider resource name for GitHub Actions"
+  value       = module.oidc.workload_identity_provider
+}
+
+output "github_actions_service_account" {
+  description = "The email of the GitHub Actions service account"
+  value       = module.oidc.service_account_email
+}
+
+output "github_actions_configuration" {
+  description = "Configuration values for GitHub Actions workflows"
+  value       = module.oidc.github_actions_configuration
+}
+
+output "oidc_setup_instructions" {
+  description = "Instructions for setting up GitHub Actions with OIDC"
+  value       = module.oidc.setup_instructions
+}
