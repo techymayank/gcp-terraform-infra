@@ -41,7 +41,14 @@ ONLY="${ONLY:-all}"
 
 # Namespaces (suffix with $ENV to avoid collisions)
 ESO_NAMESPACE="external-secrets-operator-$ENV"
-KAFKA_NAMESPACE="kafka-$ENV"
+# Special cases for Kafka namespace based on environment
+if [[ "$ENV" == "prod" ]]; then
+  KAFKA_NAMESPACE="kafka-main"
+elif [[ "$ENV" == "dev" ]]; then
+  KAFKA_NAMESPACE="kafka"
+else
+  KAFKA_NAMESPACE="kafka-$ENV"
+fi
 SIGNOZ_NAMESPACE="signoz-$ENV"
 INGRESS_NAMESPACE="ingress-nginx-$ENV"
 RELOADER_NAMESPACE="reloader-$ENV"
@@ -102,7 +109,7 @@ bootstrap_eso() {
   if gcloud iam service-accounts list --project "$PROJECT_ID" --format="value(email)" | grep -q "^${GCP_SA_NAME}@${PROJECT_ID}.iam.gserviceaccount.com$"; then
     echo "ℹ️  GCP service account ${GCP_SA_NAME}@${PROJECT_ID}.iam.gserviceaccount.com already exists, skipping creation."
   else
-    gcloud iam service-accounts create "$GCP_SA_NAME" --project "$PROJECT_ID"
+    gcloud iam service-accounts create "$GCP_SA_NAME" --project "$PROJECT_ID" --display-name "External Secrets Operator GCP Access" --description "Service account for External Secrets Operator to access GCP Secrets"
     echo "✅ Created GCP service account ${GCP_SA_NAME}@${PROJECT_ID}.iam.gserviceaccount.com"
   fi
 
@@ -122,6 +129,7 @@ bootstrap_eso() {
   helm upgrade --install external-secrets-$ENV external-secrets/external-secrets \
     -n "$ESO_NAMESPACE" \
     --create-namespace \
+    --version 1.0.0 \
     --set serviceAccount.create=true \
     --set serviceAccount.name=$K8S_SA_NAME \
     --set "serviceAccount.annotations.iam\.gke\.io/gcp-service-account=${GCP_SA_NAME}@${PROJECT_ID}.iam.gserviceaccount.com"
@@ -150,7 +158,8 @@ bootstrap_eso() {
 
   helm upgrade --install reloader stakater/reloader \
     --namespace "$RELOADER_NAMESPACE" \
-    --create-namespace
+    --create-namespace \
+    --version 2.2.5
 
   echo "✅ ESO setup complete."
   echo "--------------------------------------------------"
@@ -162,9 +171,18 @@ bootstrap_eso() {
 bootstrap_kafka() {
   echo "[INFO] Setting up Kafka..."
 
-  helm upgrade --install my-kafka-$ENV bitnami/kafka \
+  # Determine Kafka release name based on environment
+  # Use my-kafka for dev and prod, my-kafka-$ENV for others (qa, etc.)
+  if [[ "$ENV" == "dev" ]] || [[ "$ENV" == "prod" ]]; then
+    KAFKA_RELEASE_NAME="my-kafka"
+  else
+    KAFKA_RELEASE_NAME="my-kafka-$ENV"
+  fi
+
+  helm upgrade --install $KAFKA_RELEASE_NAME bitnami/kafka \
     -n "$KAFKA_NAMESPACE" \
     --create-namespace \
+    --version 0.99.0 \
     -f scripts/kafka-values.yaml
 
   echo "✅ Kafka setup complete."
@@ -207,6 +225,7 @@ bootstrap_ingress_nginx() {
     helm upgrade ingress-nginx ingress-nginx/ingress-nginx \
       --namespace "$INGRESS_NAMESPACE" \
       --create-namespace \
+      --version 4.14.0 \
       --set controller.service.type=LoadBalancer \
       --set controller.service.loadBalancerIP="$STATIC_IP"
   else
@@ -214,6 +233,7 @@ bootstrap_ingress_nginx() {
     helm install ingress-nginx ingress-nginx/ingress-nginx \
       --namespace "$INGRESS_NAMESPACE" \
       --create-namespace \
+      --version 4.14.0 \
       --set controller.service.type=LoadBalancer \
       --set controller.service.loadBalancerIP="$STATIC_IP"
   fi
@@ -244,6 +264,7 @@ bootstrap_signoz() {
 
   helm upgrade --install signoz-infra-$ENV signoz/k8s-infra \
     -n "$SIGNOZ_NAMESPACE" \
+    --version 0.15.0 \
     -f ./tmp/signoz-infra-values.yaml
 
   echo "✅ SigNoz setup complete."
