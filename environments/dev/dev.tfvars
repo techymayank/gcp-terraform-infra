@@ -1,7 +1,7 @@
 # ============================================================================
 # GCP Core Configuration For Development Environment
 # ============================================================================
-gcp_project = "your-dev-project-id" # TODO: Replace with actual dev project ID
+gcp_project = "ruh-ai-dev" # TODO: Replace with actual dev project ID
 gcp_region  = "us-central1"
 
 # ============================================================================
@@ -20,9 +20,9 @@ private_subnet_1_cidr = "10.10.5.0/24"
 private_subnet_2_cidr = "10.10.6.0/24"
 
 # NAT Configuration
-nat_ip_allocate_option             = "AUTO_ONLY" # Auto-allocate for dev
-source_subnetwork_ip_ranges_to_nat = "ALL_SUBNETWORKS_ALL_IP_RANGES"
-nat_log_enable                     = false # Disable logging in dev to save costs
+nat_ip_allocate_option             = "MANUAL_ONLY"
+source_subnetwork_ip_ranges_to_nat = "LIST_OF_SUBNETWORKS"
+nat_log_enable                     = true
 nat_log_filter                     = "ERRORS_ONLY"
 
 # ============================================================================
@@ -36,7 +36,7 @@ enable_workload_identity = true
 
 # Private cluster configuration
 enable_private_endpoint = false
-enable_private_nodes    = false # Public nodes for easier access in dev
+enable_private_nodes    = true # Public nodes for easier access in dev
 master_ip_range         = "172.20.0.0/28"
 
 # Secondary IP ranges for GKE
@@ -49,47 +49,47 @@ services_secondary_range_name = "gke-services-range"
 # General Node Pool Configuration - Minimal for dev
 # ============================================================================
 initial_node_count = 1
-min_node_count     = 0               # Scale to zero when not in use
-max_node_count     = 2               # Lower max for dev
-preemptible_nodes  = true            # Use preemptible nodes to save costs
-machine_type       = "e2-small"      # Smaller instance type
-node_disk_size_gb  = 30              # Smaller disk
-node_disk_type     = "pd-standard"   # Standard disk for cost savings
+min_node_count     = 1
+max_node_count     = 5
+preemptible_nodes  = false
+machine_type       = "e2-standard-4"
+node_disk_size_gb  = 50
+node_disk_type     = "pd-balanced"
 node_labels        = { workload = "general" }
 node_resource_label_type = "general"
 node_tags          = []
 node_auto_upgrade  = true
 node_auto_repair   = true
 max_surge          = 1
-max_unavailable    = 1 # Allow more unavailable in dev
+max_unavailable    = 0 # Allow more unavailable in dev
 
 # ============================================================================
 # Livekit Node Pool Configuration - Minimal for dev
 # ============================================================================
-livekit_initial_node_count = 0  # Start with zero nodes
-livekit_min_node_count     = 0  # Can scale to zero
-livekit_max_node_count     = 1  # Max 1 node for dev
-livekit_preemptible_nodes  = true  # Use preemptible to save costs
-livekit_machine_type       = "e2-standard-2" # Smaller for dev
-livekit_node_disk_size_gb  = 30
-livekit_node_disk_type     = "pd-standard"
+livekit_initial_node_count = 1
+livekit_min_node_count     = 1
+livekit_max_node_count     = 2
+livekit_preemptible_nodes  = false
+livekit_machine_type       = "n2-custom-12-10240"
+livekit_node_disk_size_gb  = 50
+livekit_node_disk_type     = "pd-balanced"
 livekit_node_labels        = { dedicated = "livekit" }
 livekit_resource_label_type = "livekit"
 livekit_node_tags          = []
 livekit_node_auto_upgrade  = true
 livekit_node_auto_repair   = true
 livekit_max_surge          = 1
-livekit_max_unavailable    = 1
+livekit_max_unavailable    = 0
 
 # ============================================================================
 # embedding Node Pool Configuration - Minimal for dev
 # ============================================================================
-embedding_initial_node_count = 0  # Start with zero nodes
-embedding_min_node_count     = 0  # Can scale to zero
-embedding_max_node_count     = 1  # Max 1 node for dev
-embedding_preemptible_nodes  = true  # Use preemptible to save costs
-embedding_machine_type       = "e2-standard-2" # Smaller for dev
-embedding_node_disk_size_gb  = 50
+embedding_initial_node_count = 1
+embedding_min_node_count     = 1
+embedding_max_node_count     = 2
+embedding_preemptible_nodes  = false
+embedding_machine_type       = "n2-standard-4"
+embedding_node_disk_size_gb  = 100
 embedding_node_disk_type     = "pd-standard"
 embedding_node_labels        = { dedicated = "embedding" }
 embedding_resource_label_type = "embedding"
@@ -97,7 +97,7 @@ embedding_node_tags          = []
 embedding_node_auto_upgrade  = true
 embedding_node_auto_repair   = true
 embedding_max_surge          = 1
-embedding_max_unavailable    = 1
+embedding_max_unavailable    = 0
 
 # ============================================================================
 # Service Networking Configuration (Shared by CloudSQL, Redis, etc.)
@@ -114,25 +114,25 @@ private_services_ip_prefix_length = 16 # /16 = 10.150.0.0 - 10.150.255.255
 enable_public_ip = true # Public IP for easier access in dev
 
 # Database configuration
-database_version        = "POSTGRES_16" # Can use older version in dev
-sql_tier                = "db-f1-micro" # Smallest instance
+database_version        = "POSTGRES_17"
+sql_tier                = "db-custom-2-3840"
 sql_edition             = "ENTERPRISE"
-availability_type       = "ZONAL" # No HA in dev
-sql_deletion_protection = false   # Allow deletion in dev
+availability_type       = "REGIONAL" # Use REGIONAL for production HA
+sql_deletion_protection = false
 
 # Disk configuration
-disk_size             = 10       # Minimal disk size
-disk_type             = "PD_HDD" # Cheaper disk type
+disk_size             = 20
+disk_type             = "PD_SSD"
 disk_autoresize       = true
-disk_autoresize_limit = 50 # Limit growth in dev
+disk_autoresize_limit = 0 # 0 = unlimited
 
-# Backup configuration - Minimal
-backup_enabled                 = false # No backups in dev
-backup_start_time              = "03:00"
+# Backup configuration
+backup_enabled                 = true
+backup_start_time              = "16:00" # 4:00 PM UTC (10:00 AM CST / 11:00 AM CDT)
 backup_location                = "us"
-point_in_time_recovery_enabled = false
-transaction_log_retention_days = 1
-retained_backups               = 1
+point_in_time_recovery_enabled = true
+transaction_log_retention_days = 7
+retained_backups               = 7
 
 # Database credentials
 # db_name = "devdb"
@@ -144,32 +144,35 @@ retained_backups               = 1
 # ============================================================================
 # Redis instance configuration - Minimal
 redis_version        = "REDIS_7_2"
-redis_memory_size_gb = 1       # Minimum memory
-redis_tier           = "BASIC" # No HA in dev
-redis_replica_count  = 0       # No replicas
+redis_memory_size_gb = 2
+redis_tier           = "STANDARD_HA"
+redis_replica_count  = 1
 
 # Location configuration
 redis_location_id             = "us-central1-a"
-redis_alternative_location_id = "" # Not needed for BASIC tier
+redis_alternative_location_id = "us-central1-c"
 
 # Network and security
 redis_connect_mode            = "PRIVATE_SERVICE_ACCESS"
-redis_auth_enabled            = false # Simplified auth in dev
-redis_transit_encryption_mode = "DISABLED"
+redis_auth_enabled            = true
+redis_transit_encryption_mode = "DISABLED" # Enable for production
 
 # Persistence configuration
-redis_persistence_mode   = "DISABLED"
+redis_persistence_mode   = "DISABLED" # Consider RDB for production
 redis_read_replicas_mode = "READ_REPLICAS_DISABLED"
 
 # Maintenance window
-maintenance_window_day  = "SUNDAY"
-maintenance_window_hour = 3 # 3 AM UTC
+# This configures when Redis maintenance operations can occur
+maintenance_window_day  = "SUNDAY" # Day of the week for maintenance
+maintenance_window_hour = 1        # Hour in 24-hour format (UTC timezone)
+# Current setting: Sunday at 1:00 AM UTC
+# For US Central: Sunday at 7:00 PM CST (UTC-6) or 8:00 PM CDT (UTC-5)
 
 # ============================================================================
 # GCS Configuration
 # ============================================================================
 # GCS Module Configuration
-bucket_name          = "ruh-dev"  # Must be globally unique
+bucket_name          = "ruh-ai-dev"  # Must be globally unique
 location             = "us"
 storage_class        = "STANDARD"
 retention_period     = 86400 # 1 day for dev
