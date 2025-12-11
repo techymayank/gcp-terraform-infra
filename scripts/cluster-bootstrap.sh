@@ -182,7 +182,7 @@ bootstrap_kafka() {
   helm upgrade --install $KAFKA_RELEASE_NAME bitnami/kafka \
     -n "$KAFKA_NAMESPACE" \
     --create-namespace \
-    --version 0.99.0 \
+    --version 32.4.3 \
     -f scripts/kafka-values.yaml
 
   echo "✅ Kafka setup complete."

@@ -142,7 +142,8 @@ gcloud services enable \
   monitoring.googleapis.com \
   sts.googleapis.com \
   iamcredentials.googleapis.com \
-  cloudresourcemanager.googleapis.com
+  cloudresourcemanager.googleapis.com \
+  secretmanager.googleapis.com
 
 ```
 

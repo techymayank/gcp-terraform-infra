@@ -1,7 +1,7 @@
 # ============================================================================
 # GCP Core Configuration For Production Environment
 # ============================================================================
-gcp_project = "radiant-moon-470512-m9" # TODO: Replace with actual GCP project ID
+gcp_project = "ruh-ai-prod" # TODO: Replace with actual GCP project ID
 gcp_region  = "us-central1"
 
 # ============================================================================

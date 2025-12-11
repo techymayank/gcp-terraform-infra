@@ -79,7 +79,7 @@ echo "════════════════════════�
 echo "  🚀 MIGRATION CONTEXT"
 echo "══════════════════════════════════════════════════════════════"
 echo "  ⚠️  The infrastructure for this migration will be CREATED in:"
-echo "      Terraform Backend Bucket Name  : $(grep -m 1 'bucket =' provider.tf | awk -F'"' '{print $2}')"
+echo "      Terraform Backend Bucket Name  : $(grep -m 1 'bucket =' "./environments/${TARGET_ENV}/backend-config.hcl" | awk -F'"' '{print $2}')"
 echo ""
 echo "      Project ID   : $PROJECT_ID"
 echo "      Region       : $REGION"
