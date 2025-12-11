@@ -174,7 +174,7 @@ maintenance_window_hour = 1        # Hour in 24-hour format (UTC timezone)
 # GCS Configuration
 # ============================================================================
 # GCS Module Configuration
-bucket_name          = "ruh-prod"
+bucket_name          = "ruh-ai-prod"
 location             = "us"
 storage_class        = "STANDARD"
 retention_period     = 2592000 # 30 days for production
