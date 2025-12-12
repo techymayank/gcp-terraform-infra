@@ -199,3 +199,33 @@ github_org = "ruh-ai" # TODO: Replace with your GitHub organization
 # - min_node_count = 0 (to scale down to zero)
 # - redis_tier = "BASIC" (for non-HA in dev)
 # - enable_public_ip = true (for easier access in dev)
+
+# ============================================================================
+# Artifact Registry Configuration
+# ============================================================================
+# List of Docker repositories to create
+artifact_registry_repositories = [
+  "developer-ruh-ai",
+  "mcp-server",
+  "mcp-server-deployment",
+  "ruh-ai",
+  "ruh-catalyst",
+  "ruh-cms",
+  "ruh-common",
+  "ruh-helm",
+  "ruh-sdr",
+  "ruh-servers",
+  "voice-ruh-ai"
+]
+
+# Repository format
+artifact_registry_format = "DOCKER"
+
+# Tags configuration
+artifact_registry_immutable_tags = false  # Allow tag updates in dev
+
+# Cleanup policies - Commented out, enable if needed to save costs
+# artifact_registry_enable_cleanup = true
+# artifact_registry_cleanup_tag_state = "UNTAGGED"  # Clean up untagged images
+# artifact_registry_cleanup_older_than = "7d"  # Keep images for only 7 days in dev
+# artifact_registry_cleanup_tag_prefixes = []  # No specific prefixes
