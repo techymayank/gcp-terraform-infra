@@ -1,0 +1,18 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: signoz-monitoring-ingress
+  namespace: signoz-$ENV
+spec:
+  ingressClassName: nginx
+  rules:
+  - host: signoz-$ENV.ruh.ai
+    http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: signoz-$ENV
+            port:
+              number: 8080

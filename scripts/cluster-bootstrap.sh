@@ -41,14 +41,16 @@ ONLY="${ONLY:-all}"
 
 # Namespaces (suffix with $ENV to avoid collisions)
 ESO_NAMESPACE="external-secrets-operator-$ENV"
+KAFKA_NAMESPACE="kafka-$ENV"
 # Special cases for Kafka namespace based on environment
 if [[ "$ENV" == "prod" ]]; then
   KAFKA_NAMESPACE="kafka-main"
-elif [[ "$ENV" == "dev" ]]; then
-  KAFKA_NAMESPACE="kafka"
-else
-  KAFKA_NAMESPACE="kafka-$ENV"
+# elif [[ "$ENV" == "dev" ]]; then
+#   KAFKA_NAMESPACE="kafka"
+# else
+#   KAFKA_NAMESPACE="kafka-$ENV"
 fi
+
 SIGNOZ_NAMESPACE="signoz-$ENV"
 INGRESS_NAMESPACE="ingress-nginx-$ENV"
 RELOADER_NAMESPACE="reloader-$ENV"
@@ -139,6 +141,12 @@ bootstrap_eso() {
     --role="roles/iam.workloadIdentityUser" \
     --member="serviceAccount:${PROJECT_ID}.svc.id.goog[${ESO_NAMESPACE}/${K8S_SA_NAME}]"
 
+  # Grant Secret Manager access to the GCP service account
+  echo "[INFO] Granting Secret Manager access to ${GCP_SA_NAME}@${PROJECT_ID}.iam.gserviceaccount.com..."
+  gcloud projects add-iam-policy-binding "$PROJECT_ID" \
+    --member="serviceAccount:${GCP_SA_NAME}@${PROJECT_ID}.iam.gserviceaccount.com" \
+    --role="roles/secretmanager.secretAccessor"
+
   # Ensure all required variables are exported for envsubst
   export ENV PROJECT_ID CLUSTER_NAME CLUSTER_REGION K8S_SA_NAME ESO_NAMESPACE
 
@@ -173,12 +181,12 @@ bootstrap_kafka() {
 
   # Determine Kafka release name based on environment
   # Use my-kafka for dev and prod, my-kafka-$ENV for others (qa, etc.)
-  if [[ "$ENV" == "dev" ]] || [[ "$ENV" == "prod" ]]; then
-    KAFKA_RELEASE_NAME="my-kafka"
-  else
-    KAFKA_RELEASE_NAME="my-kafka-$ENV"
-  fi
-
+  # if [[ "$ENV" == "dev" ]] || [[ "$ENV" == "prod" ]]; then
+  #   KAFKA_RELEASE_NAME="my-kafka"
+  # else
+  #   KAFKA_RELEASE_NAME="my-kafka-$ENV"
+  # fi
+  KAFKA_RELEASE_NAME="my-kafka"
   helm upgrade --install $KAFKA_RELEASE_NAME bitnami/kafka \
     -n "$KAFKA_NAMESPACE" \
     --create-namespace \
@@ -271,11 +279,52 @@ bootstrap_signoz() {
   echo "--------------------------------------------------"
 }
 
+# --------------------------------------------------
+# Function: Create Application Namespaces
+# --------------------------------------------------
+create_app_namespaces() {
+  echo "[INFO] Creating application namespaces..."
+  
+  # Define the base namespace names
+  APP_NAMESPACES=(
+    "ruh-ai"
+    "ruh-catalyst"
+    "ruh-common"
+    "ruh-sdr"
+    "ruh-servers"
+    "developer-ruh-ai"
+    "voice-ruh-ai"
+  )
+  
+  # Determine namespace suffix based on environment
+  # Use "main" for prod, actual env name for dev/qa
+  if [[ "$ENV" == "prod" ]]; then
+    NS_SUFFIX="main"
+  else
+    NS_SUFFIX="$ENV"
+  fi
+  
+  # Create each namespace with the appropriate suffix
+  for NS_BASE in "${APP_NAMESPACES[@]}"; do
+    NS_NAME="${NS_BASE}-${NS_SUFFIX}"
+    if kubectl get namespace "$NS_NAME" >/dev/null 2>&1; then
+      echo "ℹ️  Namespace $NS_NAME already exists, skipping creation."
+    else
+      kubectl create namespace "$NS_NAME"
+      echo "✅ Created namespace: $NS_NAME"
+    fi
+  done
+  
+  echo "✅ Application namespaces setup complete."
+  echo "--------------------------------------------------"
+}
+
 # ------------------------
 # Main
 # ------------------------
 case "$ONLY" in
   all)
+    create_app_namespaces
     bootstrap_eso
     bootstrap_kafka
     bootstrap_signoz
@@ -285,6 +334,7 @@ case "$ONLY" in
   kafka) bootstrap_kafka ;;
   signoz) bootstrap_signoz ;;
   ingress) bootstrap_ingress_nginx ;;
+  namespaces) create_app_namespaces ;;
   *)
     echo "❌ Unknown component: $ONLY"
     exit 1

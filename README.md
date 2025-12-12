@@ -1,6 +1,6 @@
 # GCP Terraform Infrastructure - Multi-Environment Configuration
 
-This repository contains Terraform configurations for deploying a complete GCP infrastructure stack including VPC, GKE, CloudSQL, Redis, GCS, and Pub/Sub across multiple environments.
+This repository contains Terraform configurations for deploying a complete GCP infrastructure stack including VPC, GKE, CloudSQL, Redis, GCS, Artifact Registry, and Pub/Sub across multiple environments.
 
 ## 🏗️ Infrastructure Components
 
@@ -9,6 +9,7 @@ This repository contains Terraform configurations for deploying a complete GCP i
 - **CloudSQL**: PostgreSQL database with backup and HA options
 - **Redis**: In-memory cache with persistence options
 - **GCS**: Google Cloud Storage bucket with CORS configuration and retention policies
+- **Artifact Registry**: Docker container registry with 11 repositories for microservices
 - **Pub/Sub**: Message queue for event-driven architecture (currently: gmail-notifications and mcp-deployment topics)
 - **OIDC**: Workload Identity Federation for secure GitHub Actions authentication to GCP (no service account keys needed)
 
@@ -28,6 +29,7 @@ This repository contains Terraform configurations for deploying a complete GCP i
 │   ├── cloudsql/              # CloudSQL module
 │   ├── redis/                 # Redis module
 │   ├── gcs/                   # Google Cloud Storage module
+│   ├── artifact_registry/     # Artifact Registry module for Docker repositories
 │   ├── pubsub/                # Pub/Sub module
 │   └── oidc/                  # OIDC module for GitHub Actions authentication
 └── environments/              # Environment-specific configurations
@@ -143,7 +145,9 @@ gcloud services enable \
   sts.googleapis.com \
   iamcredentials.googleapis.com \
   cloudresourcemanager.googleapis.com \
-  secretmanager.googleapis.com
+  secretmanager.googleapis.com \
+  run.googleapis.com \
+  artifactregistry.googleapis.com
 
 ```
 
@@ -200,6 +204,8 @@ terraform init --backend-config=environments/prod/backend-config.hcl
 - Service Networking API
 - Security Token Service API
 - IAM Credentials API
+- Cloud Run API
+- Artifact Registry API
 
 ---
 
@@ -260,6 +266,37 @@ The GCS module provides a storage bucket with the following features:
 - **Access control**: Uniform bucket-level access
 - **Public access**: Configured with allUsers having Storage Object Creator and Viewer roles
 - **Versioning**: Disabled by default
+
+## 🐳 Artifact Registry Configuration
+
+The Artifact Registry module manages Docker repositories for all microservices:
+
+### Repositories Created:
+- **developer-ruh-ai**: Developer portal application
+- **mcp-server**: MCP server application
+- **mcp-server-deployment**: MCP server deployment configurations
+- **ruh-ai**: Main RUH AI application
+- **ruh-catalyst**: Catalyst service
+- **ruh-cms**: Content Management System
+- **ruh-common**: Common libraries and utilities
+- **ruh-helm**: Helm charts repository
+- **ruh-sdr**: SDR service
+- **ruh-servers**: Backend servers
+- **voice-ruh-ai**: Voice AI service
+
+### Features:
+- **Format**: Docker container images
+- **Region**: Configurable per environment (default: us-central1)
+- **Immutable Tags**: Configurable (disabled by default for flexibility)
+- **Cleanup Policies**: Optional automatic cleanup of old images (disabled by default)
+- **Labels**: Automatically tagged with environment and project labels
+
+### Importing Existing Repositories:
+If repositories already exist in GCP, import them using:
+```bash
+terraform init --backend-config=environments/dev/backend-config.hcl
+terraform import --var-file=environments/dev/dev.tfvars 'module.artifact_registry.google_artifact_registry_repository.repositories["<repo-name>"]' projects/<project-id>/locations/<region>/repositories/<repo-name>
+```
 
 ## 🏷️ Resource Tagging Strategy
 
