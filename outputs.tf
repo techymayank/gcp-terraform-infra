@@ -93,3 +93,19 @@ output "oidc_setup_instructions" {
   description = "Instructions for setting up GitHub Actions with OIDC"
   value       = module.oidc.setup_instructions
 }
+
+# Artifact Registry Outputs
+output "artifact_registry_repository_ids" {
+  description = "Map of Artifact Registry repository names to their IDs"
+  value       = module.artifact_registry.repository_ids
+}
+
+output "artifact_registry_repository_urls" {
+  description = "Map of Artifact Registry repository names to their URLs"
+  value       = module.artifact_registry.repository_urls
+}
+
+output "artifact_registry_region" {
+  description = "The region where Artifact Registry repositories are created"
+  value       = module.artifact_registry.region
+}

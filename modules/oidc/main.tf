@@ -58,6 +58,19 @@ resource "google_project_iam_member" "github_actions_roles" {
   member  = "serviceAccount:${google_service_account.github_actions.email}"
 }
 
+# Get the default Compute Engine service account
+data "google_compute_default_service_account" "default" {
+  project = var.project_id
+}
+
+# Grant Service Account User role on the default Compute Engine service account
+# This allows the GitHub Actions service account to impersonate the Compute Engine default service account
+resource "google_service_account_iam_member" "github_actions_compute_user" {
+  service_account_id = "projects/${var.project_id}/serviceAccounts/${data.google_compute_default_service_account.default.email}"
+  role               = "roles/iam.serviceAccountUser"
+  member             = "serviceAccount:${google_service_account.github_actions.email}"
+}
+
 # Allow Workload Identity Pool to impersonate Service Account
 # This binding allows all repositories in the GitHub organization to use the service account
 resource "google_service_account_iam_binding" "workload_identity_user" {

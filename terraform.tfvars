@@ -232,3 +232,33 @@
 # #     allowed_branches = ["main", "master"]
 # #   }
 # # }
+
+# # ============================================================================
+# # Artifact Registry Configuration
+# # ============================================================================
+# # List of Docker repositories to create
+# # artifact_registry_repositories = [
+# #   "developer-ruh-ai",
+# #   "mcp-server",
+# #   "mcp-server-deployment",
+# #   "ruh-ai",
+# #   "ruh-catalyst",
+# #   "ruh-cms",
+# #   "ruh-common",
+# #   "ruh-helm",
+# #   "ruh-sdr",
+# #   "ruh-servers",
+# #   "voice-ruh-ai"
+# # ]
+
+# # Repository format (DOCKER, MAVEN, NPM, etc.)
+# # artifact_registry_format = "DOCKER"
+
+# # Whether tags are immutable within the repositories
+# # artifact_registry_immutable_tags = false
+
+# # Cleanup policies configuration
+# # artifact_registry_enable_cleanup = false  # Enable for automatic cleanup
+# # artifact_registry_cleanup_tag_state = "ANY"  # TAGGED, UNTAGGED, or ANY
+# # artifact_registry_cleanup_older_than = "30d"  # Delete artifacts older than 30 days
+# # artifact_registry_cleanup_tag_prefixes = []  # Tag prefixes to match for cleanup
