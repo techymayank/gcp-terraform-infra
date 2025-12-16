@@ -268,20 +268,20 @@ module "artifact_registry" {
 
   project_id = var.gcp_project
   region     = var.gcp_region
-  
+
   # Repository list (can be overridden in tfvars)
   repositories = var.artifact_registry_repositories
-  
+
   # Repository configuration
   format         = var.artifact_registry_format
   immutable_tags = var.artifact_registry_immutable_tags
-  
+
   # Cleanup policies - commented out, defaults to false in module
   # enable_cleanup_policies  = var.artifact_registry_enable_cleanup
   # cleanup_tag_state       = var.artifact_registry_cleanup_tag_state
   # cleanup_older_than      = var.artifact_registry_cleanup_older_than
   # cleanup_tag_prefixes    = var.artifact_registry_cleanup_tag_prefixes
-  
+
   # Labels
   common_labels = local.common_tags
 }

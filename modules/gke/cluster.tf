@@ -54,6 +54,11 @@ resource "google_container_cluster" "gke_cluster" {
     }
   }
 
+  # Vertical Pod Autoscaling configuration
+  vertical_pod_autoscaling {
+    enabled = true
+  }
+
   cluster_autoscaling {
     enabled = false # Disabled because we're managing node pools separately
   }
